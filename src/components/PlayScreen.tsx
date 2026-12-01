@@ -228,25 +228,32 @@ export function PlayScreen(props: Props) {
         <button
           type="button"
           onClick={onNext}
-          className="animate-pop flex w-full items-center gap-4 rounded-xl border p-4 text-left"
+          className="animate-pop block w-full rounded-xl border p-4 text-left"
           style={{
             borderColor: `color-mix(in oklab, ${tier.color} 45%, transparent)`,
             background: `color-mix(in oklab, ${tier.color} 9%, transparent)`,
           }}
         >
-          <span className="min-w-24 font-mono text-3xl font-bold" style={{ color: tier.color }}>
-            {tier.label}
+          {/* Two rows, so long tier names (Beginner, Newcomer) don't squeeze the answer on a phone. */}
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="font-mono text-3xl font-bold" style={{ color: tier.color }}>
+              {tier.label}
+            </span>
+            <span className="shrink-0 font-mono text-xs text-faint">next ↵</span>
           </span>
-          <span className="min-w-0 flex-1">
+          <span className="mt-1.5 block">
             {isExtra && result.display !== null && (
               <span className="block font-mono text-[10px] tracking-[0.2em] text-muted uppercase">Your guess</span>
             )}
-            <span className="block truncate text-lg font-semibold">{result.display ?? "Time's up"}</span>
+            <span className="block text-lg leading-snug font-semibold break-words">
+              {result.display ?? "Time's up"}
+            </span>
             {result.corrected && result.input && (
-              <span className="block truncate font-mono text-[11px] text-faint">you typed “{result.input}”</span>
+              <span className="mt-0.5 block font-mono text-[11px] break-words text-faint">
+                you typed “{result.input}”
+              </span>
             )}
           </span>
-          <span className="font-mono text-xs text-faint">next ↵</span>
         </button>
       ) : (
         <div className="space-y-3">
