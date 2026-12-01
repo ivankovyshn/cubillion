@@ -20,6 +20,8 @@ interface Props {
   /** performance.now() when the current phase started */
   phaseStart: number;
   misses: string[];
+  /** The last rejected input had already been tried. */
+  repeat: boolean;
   results: PromptResult[];
   onBegin: (at: number) => void;
   /** Returns true if the answer was accepted. */
@@ -39,7 +41,7 @@ function clock(ms: number): string {
 const SHAKE: Keyframe[] = [0, -7, 6, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` }));
 
 export function PlayScreen(props: Props) {
-  const { prompt, index, total, phase, phaseStart, misses, results, onBegin, onAnswer, onTimeout, onNext } =
+  const { prompt, index, total, phase, phaseStart, misses, repeat, results, onBegin, onAnswer, onTimeout, onNext } =
     props;
   const inputRef = useRef<HTMLInputElement>(null);
   const displayRef = useRef<HTMLLabelElement>(null);
@@ -240,6 +242,9 @@ export function PlayScreen(props: Props) {
               <span className="block font-mono text-[10px] tracking-[0.2em] text-muted uppercase">Your guess</span>
             )}
             <span className="block truncate text-lg font-semibold">{result.display ?? "Time's up"}</span>
+            {result.corrected && result.input && (
+              <span className="block truncate font-mono text-[11px] text-faint">you typed “{result.input}”</span>
+            )}
           </span>
           <span className="font-mono text-xs text-faint">next ↵</span>
         </button>
@@ -247,7 +252,9 @@ export function PlayScreen(props: Props) {
         <div className="space-y-3">
           <p className="min-h-4 font-mono text-xs" aria-live="polite">
             {misses.length > 0 ? (
-              <span style={{ color: "var(--color-tier-wr)" }}>Not on the list — try another</span>
+              <span key={`${misses.length}-${repeat}`} style={{ color: "var(--color-tier-wr)" }}>
+                {repeat ? "Already tried that one" : "Not on the list — try another"}
+              </span>
             ) : (
               <span className="text-faint">
                 {inspecting

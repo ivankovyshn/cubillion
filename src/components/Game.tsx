@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useState } from "react";
-import { checkAnswer, closenessTier, parseGuess } from "@/lib/answers";
+import { checkAnswer, closenessTier, normalizeAnswer, parseGuess } from "@/lib/answers";
 import { GAME } from "@/lib/config";
 import { divePrompts, getDive } from "@/lib/dive";
 import { clearDive, loadDive, loadPlayer, savePlayer, saveDive } from "@/lib/storage";
@@ -29,6 +29,8 @@ interface State {
   phaseStart: number;
   /** Rejected attempts on the current prompt. */
   misses: string[];
+  /** The last rejected input had already been tried. */
+  repeat: boolean;
   results: PromptResult[];
 }
 
@@ -36,7 +38,16 @@ type Action =
   | { type: "start"; at: number }
   | { type: "begin"; at: number }
   | { type: "miss"; input: string }
-  | { type: "accept"; tier: TierId; display: string; answerId: string | null; input: string; at: number }
+  | { type: "repeat" }
+  | {
+      type: "accept";
+      tier: TierId;
+      display: string;
+      answerId: string | null;
+      input: string;
+      corrected?: boolean;
+      at: number;
+    }
   | { type: "timeout" }
   | { type: "next"; at: number }
   | { type: "replay" };
@@ -55,6 +66,7 @@ function init(): State {
     index: results.length,
     phaseStart: 0,
     misses: [],
+    repeat: false,
     results,
   };
 }
@@ -64,7 +76,7 @@ function reducer(state: State, action: Action): State {
   switch (action.type) {
     case "start":
       if (state.phase !== "intro") return state;
-      return { ...state, phase: "inspection", index: state.results.length, phaseStart: action.at, misses: [] };
+      return { ...state, phase: "inspection", index: state.results.length, phaseStart: action.at, misses: [], repeat: false };
 
     case "begin":
       if (state.phase !== "inspection") return state;
@@ -72,7 +84,11 @@ function reducer(state: State, action: Action): State {
 
     case "miss":
       if (state.phase !== "answering") return state;
-      return { ...state, misses: [...state.misses, action.input] };
+      return { ...state, misses: [...state.misses, action.input], repeat: false };
+
+    case "repeat":
+      if (state.phase !== "answering") return state;
+      return { ...state, repeat: true };
 
     case "accept": {
       if (state.phase !== "answering") return state;
@@ -83,6 +99,7 @@ function reducer(state: State, action: Action): State {
         answerId: action.answerId,
         input: action.input,
         misses: state.misses,
+        corrected: action.corrected,
         msUsed: Math.min(GAME.answerMs, Math.max(0, action.at - state.phaseStart)),
       };
       return { ...state, phase: "flash", results: [...state.results, result] };
@@ -106,11 +123,11 @@ function reducer(state: State, action: Action): State {
       if (state.phase !== "flash") return state;
       const index = state.index + 1;
       if (index >= state.prompts.length) return { ...state, phase: "results" };
-      return { ...state, phase: "inspection", index, phaseStart: action.at, misses: [] };
+      return { ...state, phase: "inspection", index, phaseStart: action.at, misses: [], repeat: false };
     }
 
     case "replay":
-      return { ...state, phase: "intro", index: 0, phaseStart: 0, misses: [], results: [] };
+      return { ...state, phase: "intro", index: 0, phaseStart: 0, misses: [], repeat: false, results: [] };
   }
 }
 
@@ -162,9 +179,11 @@ export default function Game() {
     const check = checkAnswer(prompt, input);
     if (check.ok) {
       const { tier, display, id } = check.answer;
-      dispatch({ type: "accept", tier, display, answerId: id, input, at });
+      dispatch({ type: "accept", tier, display, answerId: id, input, corrected: check.corrected, at });
     } else {
-      dispatch({ type: "miss", input });
+      const key = normalizeAnswer(input, prompt.ignoreWords);
+      const tried = state.misses.some((m) => normalizeAnswer(m, prompt.ignoreWords) === key);
+      dispatch(tried ? { type: "repeat" } : { type: "miss", input });
     }
     return check.ok;
   };
@@ -192,6 +211,7 @@ export default function Game() {
           phase={phase}
           phaseStart={state.phaseStart}
           misses={state.misses}
+          repeat={state.repeat}
           results={results}
           onBegin={begin}
           onAnswer={answer}

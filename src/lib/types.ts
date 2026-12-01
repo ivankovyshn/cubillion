@@ -59,5 +59,7 @@ export interface PromptResult {
   input: string | null;
   /** Rejected tries, in order (list prompts only). */
   misses: string[];
+  /** The input was a near-miss spelling accepted by typo correction. */
+  corrected?: boolean;
   msUsed: number;
 }
