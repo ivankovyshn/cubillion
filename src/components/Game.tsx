@@ -5,6 +5,7 @@ import { checkAnswer, closenessTier, parseGuess } from "@/lib/answers";
 import { GAME } from "@/lib/config";
 import { divePrompts, getDive } from "@/lib/dive";
 import { clearDive, loadDive, loadPlayer, savePlayer, saveDive } from "@/lib/storage";
+import { isTestMode } from "@/lib/testMode";
 import type { TierId } from "@/lib/tiers";
 import type { Dive, Prompt, PromptResult } from "@/lib/types";
 import { Header } from "./Header";
@@ -17,6 +18,8 @@ type Phase = "intro" | "inspection" | "answering" | "flash" | "results";
 
 interface State {
   dive: Dive;
+  /** Unlimited replays of today's prompts; see lib/testMode. */
+  test: boolean;
   /** Attempts 1–5, then the extra attempt. */
   prompts: Prompt[];
   phase: Phase;
@@ -41,10 +44,12 @@ type Action =
 function init(): State {
   const dive = getDive(new Date());
   const prompts = divePrompts(dive);
-  const results = loadDive(dive.dateKey)?.results.slice(0, prompts.length) ?? [];
+  const test = isTestMode();
+  const results = loadDive(dive.dateKey, test)?.results.slice(0, prompts.length) ?? [];
   const done = results.length >= prompts.length;
   return {
     dive,
+    test,
     prompts,
     phase: done ? "results" : "intro",
     index: results.length,
@@ -113,12 +118,12 @@ export default function Game() {
   const [state, dispatch] = useReducer(reducer, undefined, init);
   const [helpOpen, setHelpOpen] = useState(false);
   const [player, setPlayer] = useState(loadPlayer);
-  const { dive, prompts, phase, index, results } = state;
+  const { dive, test, prompts, phase, index, results } = state;
 
   // Persist progress after every answer, so a reload resumes instead of restarting.
   useEffect(() => {
-    if (results.length > 0) saveDive({ dateKey: dive.dateKey, number: dive.number, results });
-  }, [dive, results]);
+    if (results.length > 0) saveDive({ dateKey: dive.dateKey, number: dive.number, results }, test);
+  }, [dive, results, test]);
 
   const next = useCallback(() => dispatch({ type: "next", at: performance.now() }), []);
 
@@ -171,14 +176,14 @@ export default function Game() {
   };
 
   const replay = () => {
-    clearDive(dive.dateKey);
+    clearDive(dive.dateKey, test);
     dispatch({ type: "replay" });
   };
 
   return (
     <>
       <Header onHelp={() => setHelpOpen(true)} />
-      {phase === "intro" && <IntroScreen dive={dive} answered={results.length} onStart={start} />}
+      {phase === "intro" && <IntroScreen dive={dive} answered={results.length} test={test} onStart={start} />}
       {(phase === "inspection" || phase === "answering" || phase === "flash") && (
         <PlayScreen
           prompt={prompts[index]}
@@ -201,7 +206,7 @@ export default function Game() {
           results={results}
           player={player}
           onRename={rename}
-          onReplay={process.env.NODE_ENV === "development" ? replay : undefined}
+          onReplay={test ? replay : undefined}
         />
       )}
       <HowToModal open={helpOpen} onClose={() => setHelpOpen(false)} />

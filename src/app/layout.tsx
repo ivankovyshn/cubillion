@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Caveat, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
 const sans = Space_Grotesk({
@@ -9,12 +9,6 @@ const sans = Space_Grotesk({
 
 const mono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-});
-
-/** Handwriting for results written on the score sheet. */
-const hand = Caveat({
-  variable: "--font-caveat",
   subsets: ["latin"],
 });
 
@@ -32,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${sans.variable} ${mono.variable} ${hand.variable} h-full antialiased`}
+      className={`${sans.variable} ${mono.variable} h-full antialiased`}
     >
       <body className="min-h-full font-sans">{children}</body>
     </html>

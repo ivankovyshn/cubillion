@@ -7,6 +7,7 @@ import type { Player } from "@/lib/storage";
 import { ANSWER_TIERS, TIERS } from "@/lib/tiers";
 import type { ClosestPrompt, Dive, ListPrompt, Prompt, PromptResult } from "@/lib/types";
 import { ScoreSheet } from "./ScoreSheet";
+import { TestNote } from "./TestNote";
 import { Sticker, TierBadge } from "./TierBadge";
 
 interface Props {
@@ -15,7 +16,7 @@ interface Props {
   results: PromptResult[];
   player: Player;
   onRename: (name: string) => void;
-  /** Development-only: clear today's result and play again. */
+  /** Test mode only: clear today's result and play the same prompts again. */
   onReplay?: () => void;
 }
 
@@ -54,7 +55,18 @@ export function ResultsScreen({ dive, prompts, results, player, onRename, onRepl
         >
           {copied ? "Copied ✓" : "Copy result"}
         </button>
+        {onReplay && (
+          <button
+            type="button"
+            onClick={onReplay}
+            className="w-full rounded-xl border border-amber/60 py-3.5 font-mono text-sm font-bold tracking-[0.25em] text-amber uppercase transition-transform active:scale-[0.98]"
+          >
+            Play again
+          </button>
+        )}
       </section>
+
+      {onReplay && <TestNote />}
 
       <section className="space-y-2">
         <h2 className="px-1 font-mono text-[10px] tracking-[0.22em] text-muted uppercase">Answer boards</h2>
@@ -73,16 +85,6 @@ export function ResultsScreen({ dive, prompts, results, player, onRename, onRepl
         Next round in{" "}
         <span className="text-fg tabular-nums">{formatCountdown(msUntilNextDive(new Date(now)))}</span>
       </p>
-
-      {onReplay && (
-        <button
-          type="button"
-          onClick={onReplay}
-          className="mx-auto rounded-lg border border-dashed border-line px-3 py-1.5 font-mono text-[11px] text-faint hover:text-muted"
-        >
-          Replay today (dev only)
-        </button>
-      )}
     </div>
   );
 }

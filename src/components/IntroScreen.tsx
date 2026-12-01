@@ -6,18 +6,21 @@ import { formatDiveDate } from "@/lib/daily";
 import type { Dive } from "@/lib/types";
 import { HowToRules } from "./HowToModal";
 import { SevenSegment } from "./SevenSegment";
+import { TestNote } from "./TestNote";
 import { TierLegend } from "./TierLegend";
 
 interface Props {
   dive: Dive;
   answered: number;
+  /** Test mode: say so, since these plays don't count. */
+  test: boolean;
   onStart: () => void;
 }
 
 const resumeLabel = (answered: number) =>
   answered >= GAME.attempts ? "extra attempt" : `attempt ${answered + 1}`;
 
-export function IntroScreen({ dive, answered, onStart }: Props) {
+export function IntroScreen({ dive, answered, test, onStart }: Props) {
   const resuming = answered > 0;
 
   useEffect(() => {
@@ -42,9 +45,12 @@ export function IntroScreen({ dive, answered, onStart }: Props) {
         </p>
       </section>
 
-      <div className="flex items-center justify-between font-mono text-xs tracking-[0.2em] text-muted uppercase">
-        <span>Round #{dive.number}</span>
-        <span>{formatDiveDate(dive.dateKey)}</span>
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between font-mono text-xs tracking-[0.2em] text-muted uppercase">
+          <span>Round #{dive.number}</span>
+          <span>{formatDiveDate(dive.dateKey)}</span>
+        </div>
+        {test && <TestNote />}
       </div>
 
       <HowToRules />

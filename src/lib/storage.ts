@@ -7,11 +7,12 @@ export interface SavedDive {
 }
 
 // v2: tiers were renamed and points dropped, so v1 saves can't be read.
-const key = (dateKey: string) => `cubillion:v2:dive:${dateKey}`;
+// Test-mode plays are kept under their own key so they never touch the real daily result.
+const key = (dateKey: string, test: boolean) => `cubillion:v2:${test ? "test" : "dive"}:${dateKey}`;
 
-export function loadDive(dateKey: string): SavedDive | null {
+export function loadDive(dateKey: string, test = false): SavedDive | null {
   try {
-    const raw = localStorage.getItem(key(dateKey));
+    const raw = localStorage.getItem(key(dateKey, test));
     if (!raw) return null;
     const saved = JSON.parse(raw) as SavedDive;
     return Array.isArray(saved.results) ? saved : null;
@@ -20,17 +21,17 @@ export function loadDive(dateKey: string): SavedDive | null {
   }
 }
 
-export function saveDive(dive: SavedDive): void {
+export function saveDive(dive: SavedDive, test = false): void {
   try {
-    localStorage.setItem(key(dive.dateKey), JSON.stringify(dive));
+    localStorage.setItem(key(dive.dateKey, test), JSON.stringify(dive));
   } catch {
     // Private mode or full storage: the game still works, it just won't persist.
   }
 }
 
-export function clearDive(dateKey: string): void {
+export function clearDive(dateKey: string, test = false): void {
   try {
-    localStorage.removeItem(key(dateKey));
+    localStorage.removeItem(key(dateKey, test));
   } catch {
     // ignore
   }

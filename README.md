@@ -9,7 +9,9 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. In development the results screen has a **Replay today** button.
+Open http://localhost:3000.
+
+**Test mode** lets you play today's prompts as many times as you like: the results screen gets a **Play again** button, and test plays are saved apart from the real daily result. It is always on under `npm run dev`; on any other build add `?test` to the URL.
 
 ## How a round works
 

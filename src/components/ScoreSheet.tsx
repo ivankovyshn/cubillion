@@ -8,7 +8,7 @@ import { TIERS } from "@/lib/tiers";
 import type { Dive, Prompt, PromptResult } from "@/lib/types";
 
 // A paper score sheet, laid out like the ones used at WCA competitions:
-// printed fields in the header, results written in by hand.
+// printed fields in the header, results filled in by the judge in coloured pen.
 
 interface Props {
   dive: Dive;
@@ -125,17 +125,21 @@ function AttemptRow({
         <div className="flex min-w-0 items-center gap-2 px-2">
           {tier && (
             <>
-              <Hand className="text-[25px] font-bold" color={tier.pen}>
+              <Ink className="text-[17px] font-bold" color={tier.pen}>
                 {tier.label}
-              </Hand>
+              </Ink>
               {result?.display && (
-                <Hand className="ml-auto min-w-0 truncate pr-1 text-[19px]">{result.display}</Hand>
+                <Ink className="ml-auto min-w-0 truncate text-[14px] font-medium">{result.display}</Ink>
               )}
             </>
           )}
         </div>
-        <div className="grid place-items-center">{result && <Hand className="text-[19px]">{SCORE_SHEET.judge}</Hand>}</div>
-        <div className="grid place-items-center">{result && initials && <Hand className="text-[19px]">{initials}</Hand>}</div>
+        <div className="grid place-items-center">
+          {result && <Ink className="text-[13px] font-semibold">{SCORE_SHEET.judge}</Ink>}
+        </div>
+        <div className="grid place-items-center">
+          {result && initials && <Ink className="text-[13px] font-semibold">{initials}</Ink>}
+        </div>
       </div>
     </li>
   );
@@ -170,10 +174,10 @@ function Printed({
   );
 }
 
-/** Ink written in by the judge. */
-function Hand({ children, className = "", color }: { children: ReactNode; className?: string; color?: string }) {
+/** Filled in by the judge: upright letters in pen colours, apart from the printed mono fields. */
+function Ink({ children, className = "", color }: { children: ReactNode; className?: string; color?: string }) {
   return (
-    <span className={`font-hand leading-none ${className}`} style={{ color: color ?? "var(--color-pen)" }}>
+    <span className={`font-sans leading-none ${className}`} style={{ color: color ?? "var(--color-pen)" }}>
       {children}
     </span>
   );

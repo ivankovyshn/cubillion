@@ -36,7 +36,6 @@
 @theme inline {
   --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
-  --font-hand: var(--font-caveat), "Bradley Hand", cursive;
 }
 
 html {
