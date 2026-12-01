@@ -38,8 +38,8 @@ export function HowToModal({ open, onClose }: { open: boolean; onClose: () => vo
         <HowToRules />
         <TierLegend />
         <p className="text-sm text-muted">
-          Your points turn into a solve time: the rarer your answers, the faster your solve. A new
-          dive drops every midnight.
+          Every result is written on your score sheet, like at a competition. A new dive drops
+          every midnight.
         </p>
       </div>
     </dialog>
@@ -48,9 +48,10 @@ export function HowToModal({ open, onClose }: { open: boolean; onClose: () => vo
 
 export function HowToRules() {
   const rows: [string, string][] = [
-    ["7", "prompts a day — the same for everyone"],
+    [`${GAME.attempts}`, "attempts a day — the same for everyone"],
     [`${GAME.inspectionMs / 1000}s`, "inspection to read the prompt"],
     [`${GAME.answerMs / 1000}s`, "to type any answer that fits. Wrong? Try again until time runs out"],
+    ["+1", "extra attempt: a number to guess. One try — the closer, the better"],
   ];
   return (
     <ul className="space-y-2.5">

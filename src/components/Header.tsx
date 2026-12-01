@@ -1,10 +1,15 @@
-const MARK = ["wr", "lbl", "nr", "sub20", "sub10", "plus2", "lbl", "wr", "sub20"] as const;
+// A scrambled 3x3 face in the six cube colours.
+const MARK = [
+  "tier-wr", "tier-newcomer", "tier-nr",
+  "tier-beginner", "orange", "tier-cr",
+  "tier-newcomer", "tier-wr", "tier-beginner",
+] as const;
 
 export function LogoMark({ className = "size-6" }: { className?: string }) {
   return (
     <span className={`grid grid-cols-3 gap-[2px] ${className}`} aria-hidden>
       {MARK.map((t, i) => (
-        <span key={i} className="rounded-[2px]" style={{ background: `var(--color-tier-${t})` }} />
+        <span key={i} className="rounded-[2px]" style={{ background: `var(--color-${t})` }} />
       ))}
     </span>
   );

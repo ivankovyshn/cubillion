@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { GAME } from "@/lib/config";
-import { TIERS } from "@/lib/tiers";
+import { ANSWER_TIERS, TIERS } from "@/lib/tiers";
 import type { Prompt, PromptResult } from "@/lib/types";
+import { SevenSegment } from "./SevenSegment";
+import { type Led, Stackmat } from "./Stackmat";
 import { Sticker } from "./TierBadge";
-import { TimerPanel } from "./TimerPanel";
 import { useCountdown } from "./useCountdown";
 
 export type PlayPhase = "inspection" | "answering" | "flash";
@@ -13,6 +14,7 @@ export type PlayPhase = "inspection" | "answering" | "flash";
 interface Props {
   prompt: Prompt;
   index: number;
+  /** All prompts in the dive, extra attempt included. */
   total: number;
   phase: PlayPhase;
   /** performance.now() when the current phase started */
@@ -26,7 +28,7 @@ interface Props {
   onNext: () => void;
 }
 
-/** Stackmat-style clock: 0:24.37 */
+/** Timer-style clock: 0:24.37 */
 function clock(ms: number): string {
   const cs = Math.ceil(ms / 10);
   const s = Math.floor(cs / 100);
@@ -40,9 +42,18 @@ export function PlayScreen(props: Props) {
   const { prompt, index, total, phase, phaseStart, misses, results, onBegin, onAnswer, onTimeout, onNext } =
     props;
   const inputRef = useRef<HTMLInputElement>(null);
-  const fieldRef = useRef<HTMLDivElement>(null);
+  const displayRef = useRef<HTMLLabelElement>(null);
   const [value, setValue] = useState("");
 
+  // The input stays mounted across prompts (so the phone keyboard stays open);
+  // clear it whenever the prompt changes.
+  const [valueFor, setValueFor] = useState(index);
+  if (valueFor !== index) {
+    setValueFor(index);
+    setValue("");
+  }
+
+  const isExtra = prompt.kind === "closest";
   const inspecting = phase === "inspection";
   const answering = phase === "answering";
   const flashing = phase === "flash";
@@ -61,7 +72,7 @@ export function PlayScreen(props: Props) {
 
   const shake = () => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    fieldRef.current?.animate(SHAKE, { duration: 360, easing: "ease-in-out" });
+    displayRef.current?.animate(SHAKE, { duration: 360, easing: "ease-in-out" });
   };
 
   const submit = (e: React.FormEvent) => {
@@ -70,132 +81,193 @@ export function PlayScreen(props: Props) {
       onBegin(performance.now());
       return;
     }
+    // During the flash, Enter is handled by the game (next prompt).
     if (!answering) return;
     const input = value.trim();
     if (!input) return;
-    setValue("");
-    if (!onAnswer(input)) shake();
+    if (onAnswer(input)) {
+      setValue("");
+    } else {
+      if (!isExtra) setValue("");
+      shake();
+    }
   };
 
-  // Timer display per phase
+  const change = (raw: string) => {
+    if (flashing) return;
+    if (inspecting) onBegin(performance.now());
+    setValue(isExtra ? raw.replace(/[^\d.,\s]/g, "") : raw);
+  };
+
+  // Timer per phase
   let timerValue: string;
   let timerColor: string;
   let timerLabel: string;
   let progress: number;
+  let led: Led;
   if (inspecting) {
     timerValue = String(Math.max(1, Math.ceil(left / 1000)));
     timerColor = "var(--color-amber)";
-    timerLabel = "Inspection";
+    timerLabel = "Inspect";
     progress = left / GAME.inspectionMs;
+    led = "amber";
   } else if (answering) {
+    const hurry = left <= 5_000;
     timerValue = clock(left);
-    timerColor = left <= 5_000 ? "var(--color-tier-wr)" : "var(--color-fg)";
+    timerColor = hurry ? "var(--color-tier-wr)" : "var(--color-fg)";
     timerLabel = "Answer";
     progress = left / GAME.answerMs;
+    led = hurry ? "red" : "green";
   } else {
     const remaining = GAME.answerMs - (result?.msUsed ?? GAME.answerMs);
     timerValue = clock(remaining);
     timerColor = result ? TIERS[result.tier].color : "var(--color-faint)";
-    timerLabel = "Stopped";
+    timerLabel = "Stop";
     progress = remaining / GAME.answerMs;
+    led = "off";
   }
+
+  const attempts = total - 1;
+  const tier = result ? TIERS[result.tier] : undefined;
 
   return (
     <div className="flex flex-1 flex-col gap-5 pt-1">
       <div className="flex items-center justify-between">
-        <div className="flex gap-1.5" aria-label={`Prompt ${index + 1} of ${total}`}>
+        <div className="flex items-center gap-1.5" aria-label={`Prompt ${index + 1} of ${total}`}>
           {Array.from({ length: total }, (_, i) => (
-            <Sticker
-              key={i}
-              tier={results[i]?.tier}
-              state={i < results.length ? "done" : i === index ? "current" : "todo"}
-              className="size-5"
-            />
+            <span key={i} className="flex items-center gap-1.5">
+              {i === attempts && <span className="font-mono text-xs text-faint">+</span>}
+              <Sticker
+                tier={results[i]?.tier}
+                state={i < results.length ? "done" : i === index ? "current" : "todo"}
+                className="size-5"
+              />
+            </span>
           ))}
         </div>
         <span className="font-mono text-xs text-muted tabular-nums">
-          {index + 1}/{total}
+          {isExtra ? "Extra attempt" : `Attempt ${index + 1}/${attempts}`}
         </span>
       </div>
 
-      <TimerPanel
-        label={timerLabel}
-        right={inspecting ? "type to start" : `${GAME.answerMs / 1000}s limit`}
-        value={timerValue}
-        color={timerColor}
-        progress={progress}
-        ariaLabel={`${Math.ceil(left / 1000)} seconds left`}
-      />
-
       <div key={prompt.id} className="animate-rise space-y-2">
         <div className="font-mono text-[11px] tracking-[0.22em] text-amber uppercase">
-          {prompt.category}
+          {isExtra ? `Extra · ${prompt.category}` : prompt.category}
         </div>
         <h1 className="text-[26px] leading-[1.15] font-semibold text-balance">{prompt.text}</h1>
       </div>
 
-      {flashing && result ? (
+      <form onSubmit={submit} className="-mx-2">
+        <Stackmat
+          led={led}
+          ready={inspecting}
+          display={
+            <label
+              ref={displayRef}
+              className="lcd-well flex h-full cursor-text flex-col rounded-[10px] border border-black/70 px-[5%] pt-[3%] pb-[4%]"
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[9px] tracking-[0.2em] text-muted uppercase">{timerLabel}</span>
+                <span role="timer" aria-label={`${Math.ceil(left / 1000)} seconds left`}>
+                  <SevenSegment value={timerValue} color={timerColor} className="h-6 w-auto sm:h-7" />
+                </span>
+              </span>
+              <span className="relative mt-auto block border-b border-white/10">
+                <input
+                  ref={inputRef}
+                  value={flashing ? "" : value}
+                  onChange={(e) => change(e.target.value)}
+                  placeholder={
+                    flashing ? "" : inspecting ? "Start typing…" : isExtra ? "Your guess" : "Your answer"
+                  }
+                  aria-label={isExtra ? "Your guess" : "Your answer"}
+                  inputMode={isExtra ? "decimal" : "text"}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  spellCheck={false}
+                  enterKeyHint="go"
+                  className={
+                    "w-full bg-transparent py-1 font-mono text-base text-fg outline-none placeholder:text-faint " +
+                    (flashing ? "caret-transparent" : "caret-amber")
+                  }
+                />
+                {flashing && tier && (
+                  <span
+                    className="pointer-events-none absolute inset-0 truncate py-1 font-mono text-base"
+                    style={{ color: tier.color }}
+                  >
+                    {result?.display ?? "Time's up"}
+                  </span>
+                )}
+              </span>
+              <span className="mt-1.5 block h-[3px] overflow-hidden rounded-full bg-white/5">
+                <span
+                  className="block h-full rounded-full"
+                  style={{ width: `${Math.max(0, Math.min(1, progress)) * 100}%`, background: timerColor }}
+                />
+              </span>
+            </label>
+          }
+          button={
+            <button
+              type="submit"
+              aria-label="Submit answer"
+              disabled={flashing}
+              className="grid size-8 place-items-center rounded-full border border-black/70 bg-[#353a43] font-mono text-sm text-fg/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] transition-transform active:scale-90 disabled:opacity-40"
+            >
+              ↵
+            </button>
+          }
+        />
+      </form>
+
+      {flashing && result && tier ? (
         <button
           type="button"
           onClick={onNext}
           className="animate-pop flex w-full items-center gap-4 rounded-xl border p-4 text-left"
           style={{
-            borderColor: `color-mix(in oklab, ${TIERS[result.tier].color} 45%, transparent)`,
-            background: `color-mix(in oklab, ${TIERS[result.tier].color} 9%, transparent)`,
+            borderColor: `color-mix(in oklab, ${tier.color} 45%, transparent)`,
+            background: `color-mix(in oklab, ${tier.color} 9%, transparent)`,
           }}
         >
-          <span
-            className="min-w-20 font-mono text-4xl font-bold"
-            style={{ color: TIERS[result.tier].color }}
-          >
-            {TIERS[result.tier].label}
+          <span className="min-w-24 font-mono text-3xl font-bold" style={{ color: tier.color }}>
+            {tier.label}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-lg font-semibold">
-              {result.display ?? "Time's up"}
-            </span>
-            <span className="block font-mono text-xs text-muted">
-              {result.points > 0 ? `+${result.points} pts` : "0 pts"}
-            </span>
+            {isExtra && result.display !== null && (
+              <span className="block font-mono text-[10px] tracking-[0.2em] text-muted uppercase">Your guess</span>
+            )}
+            <span className="block truncate text-lg font-semibold">{result.display ?? "Time's up"}</span>
           </span>
           <span className="font-mono text-xs text-faint">next ↵</span>
         </button>
       ) : (
-        <form onSubmit={submit} className="space-y-3">
-          <div ref={fieldRef} className="flex gap-2">
-            <input
-              ref={inputRef}
-              value={value}
-              onChange={(e) => {
-                if (inspecting) onBegin(performance.now());
-                setValue(e.target.value);
-              }}
-              placeholder={inspecting ? "Start typing to begin…" : "Type your answer"}
-              aria-label="Your answer"
-              autoComplete="off"
-              autoCorrect="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              enterKeyHint="go"
-              className="min-w-0 flex-1 rounded-xl border border-line bg-raised px-4 py-3.5 text-lg outline-none placeholder:text-faint focus:border-faint"
-            />
-            <button
-              type="submit"
-              aria-label="Submit answer"
-              className="rounded-xl border border-line bg-raised px-4 font-mono text-lg text-muted transition-colors hover:text-fg"
-            >
-              ↵
-            </button>
-          </div>
+        <div className="space-y-3">
           <p className="min-h-4 font-mono text-xs" aria-live="polite">
             {misses.length > 0 ? (
               <span style={{ color: "var(--color-tier-wr)" }}>Not on the list — try another</span>
             ) : (
               <span className="text-faint">
-                {inspecting ? "Inspection · start typing or press Enter" : "Enter to submit · rarer is faster"}
+                {inspecting
+                  ? "Inspection · start typing or press Enter"
+                  : isExtra
+                    ? "One guess · the closer, the better"
+                    : "Enter to submit · rarer is better"}
               </span>
             )}
           </p>
+          {isExtra && (
+            <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
+              {ANSWER_TIERS.map((t) => (
+                <li key={t}>
+                  <span style={{ color: TIERS[t].color }}>{TIERS[t].label}</span>{" "}
+                  <span className="text-faint">{prompt.bands[t] === 0 ? "exact" : `±${prompt.bands[t]}`}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {misses.length > 0 && (
             <ul className="flex flex-wrap gap-1.5">
               {misses.map((m, i) => (
@@ -208,7 +280,7 @@ export function PlayScreen(props: Props) {
               ))}
             </ul>
           )}
-        </form>
+        </div>
       )}
     </div>
   );

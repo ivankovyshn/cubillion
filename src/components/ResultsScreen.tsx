@@ -2,34 +2,25 @@
 
 import { useEffect, useState } from "react";
 import { formatCountdown, msUntilNextDive } from "@/lib/daily";
-import {
-  MAX_POINTS_PER_PROMPT,
-  formatSolveTime,
-  pointsToSeconds,
-  solveLabel,
-  solveTier,
-  totalPoints,
-} from "@/lib/scoring";
 import { buildShareText } from "@/lib/share";
-import { TIER_ORDER, TIERS } from "@/lib/tiers";
-import type { Dive, Prompt, PromptResult } from "@/lib/types";
+import type { Player } from "@/lib/storage";
+import { ANSWER_TIERS, TIERS } from "@/lib/tiers";
+import type { ClosestPrompt, Dive, ListPrompt, Prompt, PromptResult } from "@/lib/types";
+import { ScoreSheet } from "./ScoreSheet";
 import { Sticker, TierBadge } from "./TierBadge";
-import { TimerPanel } from "./TimerPanel";
 
 interface Props {
   dive: Dive;
+  prompts: Prompt[];
   results: PromptResult[];
+  player: Player;
+  onRename: (name: string) => void;
   /** Development-only: clear today's result and play again. */
   onReplay?: () => void;
 }
 
-export function ResultsScreen({ dive, results, onReplay }: Props) {
-  const points = totalPoints(results);
-  const seconds = pointsToSeconds(points);
-  const color = TIERS[solveTier(seconds)].color;
-  const shareText = buildShareText(dive.number, results);
-  const maxPoints = dive.prompts.length * MAX_POINTS_PER_PROMPT;
-
+export function ResultsScreen({ dive, prompts, results, player, onRename, onReplay }: Props) {
+  const shareText = buildShareText(dive, results);
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -50,24 +41,7 @@ export function ResultsScreen({ dive, results, onReplay }: Props) {
 
   return (
     <div className="animate-rise flex flex-col gap-6 pt-1">
-      <div className="space-y-3">
-        <TimerPanel
-          label="Final time"
-          right={`Dive #${dive.number}`}
-          value={seconds === null ? "dnF" : formatSolveTime(seconds)}
-          color={color}
-          size="lg"
-          ariaLabel={`Final time ${formatSolveTime(seconds)}`}
-        />
-        <div className="flex items-baseline justify-between px-1">
-          <span className="text-lg font-semibold" style={{ color }}>
-            {solveLabel(seconds)}
-          </span>
-          <span className="font-mono text-sm text-muted tabular-nums">
-            {points} / {maxPoints} pts
-          </span>
-        </div>
-      </div>
+      <ScoreSheet dive={dive} prompts={prompts} results={results} player={player} onRename={onRename} />
 
       <section className="space-y-2">
         <pre className="rounded-xl border border-line bg-panel px-3.5 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap">
@@ -83,16 +57,20 @@ export function ResultsScreen({ dive, results, onReplay }: Props) {
       </section>
 
       <section className="space-y-2">
-        <h2 className="px-1 font-mono text-[10px] tracking-[0.22em] text-muted uppercase">Breakdown</h2>
+        <h2 className="px-1 font-mono text-[10px] tracking-[0.22em] text-muted uppercase">Answer boards</h2>
         <ol className="space-y-2">
-          {dive.prompts.map((prompt, i) => (
-            <BreakdownRow key={prompt.id} prompt={prompt} result={results[i]} />
-          ))}
+          {prompts.map((prompt, i) =>
+            prompt.kind === "list" ? (
+              <ListRow key={prompt.id} n={i + 1} prompt={prompt} result={results[i]} />
+            ) : (
+              <ExtraRow key={prompt.id} prompt={prompt} result={results[i]} />
+            ),
+          )}
         </ol>
       </section>
 
       <p className="text-center font-mono text-xs text-muted">
-        Next dive in{" "}
+        Next round in{" "}
         <span className="text-fg tabular-nums">{formatCountdown(msUntilNextDive(new Date(now)))}</span>
       </p>
 
@@ -109,25 +87,28 @@ export function ResultsScreen({ dive, results, onReplay }: Props) {
   );
 }
 
-function BreakdownRow({ prompt, result }: { prompt: Prompt; result?: PromptResult }) {
+function RowHead({ kicker, prompt, result }: { kicker: string; prompt: Prompt; result?: PromptResult }) {
   const tier = result?.tier ?? "dnf";
   return (
-    <li className="rounded-xl border border-line bg-panel p-3">
-      <div className="flex items-start gap-3">
-        <Sticker tier={tier} className="mt-1 size-3.5 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <div className="font-mono text-[10px] tracking-[0.2em] text-faint uppercase">{prompt.category}</div>
-          <div className="text-sm text-muted">{prompt.text}</div>
-          <div className="mt-1 text-[15px] font-semibold">
-            {result?.display ?? <span className="text-faint">No answer</span>}
-          </div>
-        </div>
-        <div className="flex flex-col items-end gap-1">
-          <TierBadge tier={tier} />
-          <span className="font-mono text-[11px] text-faint tabular-nums">+{result?.points ?? 0}</span>
-        </div>
+    <div className="flex items-start gap-3">
+      <Sticker tier={tier} className="mt-1 size-3.5 shrink-0" />
+      <div className="min-w-0 flex-1">
+        <div className="font-mono text-[10px] tracking-[0.2em] text-faint uppercase">{kicker}</div>
+        <div className="text-sm text-muted">{prompt.text}</div>
       </div>
-      <details className="group mt-2">
+      <TierBadge tier={tier} />
+    </div>
+  );
+}
+
+function ListRow({ n, prompt, result }: { n: number; prompt: ListPrompt; result?: PromptResult }) {
+  return (
+    <li className="rounded-xl border border-line bg-panel p-3">
+      <RowHead kicker={`${n} · ${prompt.category}`} prompt={prompt} result={result} />
+      <div className="mt-1 pl-6.5 text-[15px] font-semibold">
+        {result?.display ?? <span className="text-faint">No answer</span>}
+      </div>
+      <details className="group mt-2 pl-6.5">
         <summary className="cursor-pointer list-none font-mono text-[11px] text-faint select-none hover:text-muted">
           <span className="inline-block transition-transform group-open:rotate-90">▸</span> Answer board
         </summary>
@@ -137,12 +118,37 @@ function BreakdownRow({ prompt, result }: { prompt: Prompt; result?: PromptResul
   );
 }
 
+function ExtraRow({ prompt, result }: { prompt: ClosestPrompt; result?: PromptResult }) {
+  const guess = result?.display != null ? Number(result.display) : null;
+  const off = guess === null ? null : Math.abs(guess - prompt.answer);
+  return (
+    <li className="rounded-xl border border-line bg-panel p-3">
+      <RowHead kicker={`Extra · ${prompt.category}`} prompt={prompt} result={result} />
+      <div className="mt-1 pl-6.5 text-[15px] font-semibold">
+        Answer: {prompt.answer}
+        <span className="font-normal text-muted">
+          {guess === null ? " · no guess" : ` · you said ${guess} (${off === 0 ? "exact" : `off by ${off}`})`}
+        </span>
+      </div>
+      {prompt.note && <p className="mt-1 pl-6.5 text-[13px] text-muted">{prompt.note}</p>}
+      <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 pl-6.5 font-mono text-[11px]">
+        {ANSWER_TIERS.map((t) => (
+          <li key={t}>
+            <span style={{ color: TIERS[t].color }}>{TIERS[t].label}</span>{" "}
+            <span className="text-faint">{prompt.bands[t] === 0 ? "exact" : `±${prompt.bands[t]}`}</span>
+          </li>
+        ))}
+      </ul>
+    </li>
+  );
+}
+
 const PER_TIER = 6;
 
-function AnswerBoard({ prompt, highlight }: { prompt: Prompt; highlight: string | null }) {
+function AnswerBoard({ prompt, highlight }: { prompt: ListPrompt; highlight: string | null }) {
   return (
     <ul className="mt-2 space-y-1.5">
-      {TIER_ORDER.filter((t) => t !== "dnf").map((tier) => {
+      {ANSWER_TIERS.map((tier) => {
         const answers = prompt.answers.filter((a) => a.tier === tier);
         if (answers.length === 0) return null;
         const shown = answers.slice(0, PER_TIER);

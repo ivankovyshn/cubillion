@@ -11,19 +11,32 @@
   --color-faint: #5a606a;
   --color-amber: #ffb020;
 
-  /* Tier colours = the six cube colours (+ "no sticker" for DNF). */
+  --color-orange: #ff8a1f;
+
+  /* Tier colours: WCA record colours for WR/CR/NR, then the remaining cube colours. */
   --color-tier-wr: #ff4545;
+  --color-tier-cr: #ffd21f;
   --color-tier-nr: #2fd16b;
-  --color-tier-sub10: #ff8a1f;
-  --color-tier-sub20: #3d8bff;
-  --color-tier-plus2: #ffd21f;
-  --color-tier-lbl: #eceef1;
+  --color-tier-beginner: #3d8bff;
+  --color-tier-newcomer: #eceef1;
   --color-tier-dnf: #4d535d;
+
+  /* Paper score sheet: printed ink, judge's pen, and pen colours per tier. */
+  --color-paper: #f2eee4;
+  --color-print: #1c1d21;
+  --color-pen: #233b8f;
+  --color-pen-wr: #cf2a2a;
+  --color-pen-cr: #a87700;
+  --color-pen-nr: #138546;
+  --color-pen-beginner: #1f5fd1;
+  --color-pen-newcomer: #233b8f;
+  --color-pen-dnf: #6a6f7a;
 }
 
 @theme inline {
   --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-hand: var(--font-caveat), "Bradley Hand", cursive;
 }
 
 html {
@@ -39,7 +52,18 @@ body {
 }
 
 ::selection {
-  background: color-mix(in oklab, var(--color-tier-sub20) 45%, transparent);
+  background: color-mix(in oklab, var(--color-tier-beginner) 45%, transparent);
+}
+
+/* Printed score sheet lying on the dark table */
+.paper {
+  background:
+    radial-gradient(140% 90% at 30% 0%, rgb(255 255 255 / 0.55) 0%, transparent 55%),
+    var(--color-paper);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.6) inset,
+    0 18px 40px -12px rgb(0 0 0 / 0.8),
+    0 2px 6px rgb(0 0 0 / 0.5);
 }
 
 /* Stackmat-style display well */

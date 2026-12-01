@@ -40,3 +40,13 @@ export function formatDiveDate(dateKey: string): string {
     day: "numeric",
   });
 }
+
+/** "December 1, 2026" — the score sheet header. */
+export function formatSheetDate(dateKey: string): string {
+  const [y, m, d] = dateKey.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}

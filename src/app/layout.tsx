@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Caveat, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 
 const sans = Space_Grotesk({
@@ -12,9 +12,15 @@ const mono = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+/** Handwriting for results written on the score sheet. */
+const hand = Caveat({
+  variable: "--font-caveat",
+  subsets: ["latin"],
+});
+
 export const metadata: Metadata = {
   title: "Cubillion — daily cubing trivia",
-  description: "Seven cubing prompts a day. The rarer your answer, the faster your solve.",
+  description: "Five cubing prompts and an extra attempt a day. Rare answers set records.",
 };
 
 export const viewport: Viewport = {
@@ -24,7 +30,10 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      className={`${sans.variable} ${mono.variable} ${hand.variable} h-full antialiased`}
+    >
       <body className="min-h-full font-sans">{children}</body>
     </html>
   );

@@ -1,12 +1,16 @@
 import { GAME } from "./config";
-import { formatSolveTime, pointsToSeconds, totalPoints } from "./scoring";
 import { TIERS } from "./tiers";
-import type { PromptResult } from "./types";
+import type { Dive, PromptResult } from "./types";
 
-export function buildShareText(diveNumber: number, results: PromptResult[]): string {
-  const time = formatSolveTime(pointsToSeconds(totalPoints(results)));
-  const tiers = results.map((r) => TIERS[r.tier].label).join(" · ");
-  const lines = [`Cubillion #${diveNumber} ⏱ ${time}`, tiers];
+/**
+ * Cubillion #1
+ * WR · NR · Beginner · DNF · CR
+ * Extra: NR
+ */
+export function buildShareText(dive: Dive, results: PromptResult[]): string {
+  const label = (i: number) => TIERS[results[i]?.tier ?? "dnf"].label;
+  const attempts = dive.attempts.map((_, i) => label(i)).join(" · ");
+  const lines = [`Cubillion #${dive.number}`, attempts, `Extra: ${label(dive.attempts.length)}`];
   if (GAME.shareUrl) lines.push(GAME.shareUrl);
   return lines.join("\n");
 }

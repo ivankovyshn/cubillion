@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useReducer, useState } from "react";
-import { checkAnswer } from "@/lib/answers";
+import { checkAnswer, closenessTier, parseGuess } from "@/lib/answers";
 import { GAME } from "@/lib/config";
-import { getDive } from "@/lib/dive";
-import { clearDive, loadDive, saveDive } from "@/lib/storage";
-import { TIERS } from "@/lib/tiers";
-import type { Answer, Dive, PromptResult } from "@/lib/types";
+import { divePrompts, getDive } from "@/lib/dive";
+import { clearDive, loadDive, loadPlayer, savePlayer, saveDive } from "@/lib/storage";
+import type { TierId } from "@/lib/tiers";
+import type { Dive, Prompt, PromptResult } from "@/lib/types";
 import { Header } from "./Header";
 import { HowToModal } from "./HowToModal";
 import { IntroScreen } from "./IntroScreen";
@@ -17,6 +17,8 @@ type Phase = "intro" | "inspection" | "answering" | "flash" | "results";
 
 interface State {
   dive: Dive;
+  /** Attempts 1–5, then the extra attempt. */
+  prompts: Prompt[];
   phase: Phase;
   /** Index of the current prompt. */
   index: number;
@@ -31,17 +33,19 @@ type Action =
   | { type: "start"; at: number }
   | { type: "begin"; at: number }
   | { type: "miss"; input: string }
-  | { type: "accept"; answer: Answer; input: string; at: number }
+  | { type: "accept"; tier: TierId; display: string; answerId: string | null; input: string; at: number }
   | { type: "timeout" }
   | { type: "next"; at: number }
   | { type: "replay" };
 
 function init(): State {
   const dive = getDive(new Date());
-  const results = loadDive(dive.dateKey)?.results.slice(0, dive.prompts.length) ?? [];
-  const done = results.length >= dive.prompts.length;
+  const prompts = divePrompts(dive);
+  const results = loadDive(dive.dateKey)?.results.slice(0, prompts.length) ?? [];
+  const done = results.length >= prompts.length;
   return {
     dive,
+    prompts,
     phase: done ? "results" : "intro",
     index: results.length,
     phaseStart: 0,
@@ -51,7 +55,7 @@ function init(): State {
 }
 
 function reducer(state: State, action: Action): State {
-  const prompt = state.dive.prompts[state.index];
+  const prompt = state.prompts[state.index];
   switch (action.type) {
     case "start":
       if (state.phase !== "intro") return state;
@@ -67,14 +71,12 @@ function reducer(state: State, action: Action): State {
 
     case "accept": {
       if (state.phase !== "answering") return state;
-      const { answer } = action;
       const result: PromptResult = {
         promptId: prompt.id,
-        answerId: answer.id,
-        display: answer.display,
+        tier: action.tier,
+        display: action.display,
+        answerId: action.answerId,
         input: action.input,
-        tier: answer.tier,
-        points: TIERS[answer.tier].points,
         misses: state.misses,
         msUsed: Math.min(GAME.answerMs, Math.max(0, action.at - state.phaseStart)),
       };
@@ -85,11 +87,10 @@ function reducer(state: State, action: Action): State {
       if (state.phase !== "answering") return state;
       const result: PromptResult = {
         promptId: prompt.id,
-        answerId: null,
-        display: null,
-        input: null,
         tier: "dnf",
-        points: 0,
+        display: null,
+        answerId: null,
+        input: null,
         misses: state.misses,
         msUsed: GAME.answerMs,
       };
@@ -99,7 +100,7 @@ function reducer(state: State, action: Action): State {
     case "next": {
       if (state.phase !== "flash") return state;
       const index = state.index + 1;
-      if (index >= state.dive.prompts.length) return { ...state, phase: "results" };
+      if (index >= state.prompts.length) return { ...state, phase: "results" };
       return { ...state, phase: "inspection", index, phaseStart: action.at, misses: [] };
     }
 
@@ -111,7 +112,8 @@ function reducer(state: State, action: Action): State {
 export default function Game() {
   const [state, dispatch] = useReducer(reducer, undefined, init);
   const [helpOpen, setHelpOpen] = useState(false);
-  const { dive, phase, index, results } = state;
+  const [player, setPlayer] = useState(loadPlayer);
+  const { dive, prompts, phase, index, results } = state;
 
   // Persist progress after every answer, so a reload resumes instead of restarting.
   useEffect(() => {
@@ -142,10 +144,30 @@ export default function Game() {
   const timeout = useCallback(() => dispatch({ type: "timeout" }), []);
 
   const answer = (input: string): boolean => {
-    const check = checkAnswer(dive.prompts[index], input);
-    if (check.ok) dispatch({ type: "accept", answer: check.answer, input, at: performance.now() });
-    else dispatch({ type: "miss", input });
+    const at = performance.now();
+    const prompt = prompts[index];
+    if (prompt.kind === "closest") {
+      // One guess only; anything that isn't a number is ignored rather than counted.
+      const guess = parseGuess(input);
+      if (guess === null) return false;
+      const tier = closenessTier(prompt, guess);
+      dispatch({ type: "accept", tier, display: String(guess), answerId: null, input, at });
+      return true;
+    }
+    const check = checkAnswer(prompt, input);
+    if (check.ok) {
+      const { tier, display, id } = check.answer;
+      dispatch({ type: "accept", tier, display, answerId: id, input, at });
+    } else {
+      dispatch({ type: "miss", input });
+    }
     return check.ok;
+  };
+
+  const rename = (name: string) => {
+    const next = { ...player, name };
+    setPlayer(next);
+    savePlayer(next);
   };
 
   const replay = () => {
@@ -159,10 +181,9 @@ export default function Game() {
       {phase === "intro" && <IntroScreen dive={dive} answered={results.length} onStart={start} />}
       {(phase === "inspection" || phase === "answering" || phase === "flash") && (
         <PlayScreen
-          key={index}
-          prompt={dive.prompts[index]}
+          prompt={prompts[index]}
           index={index}
-          total={dive.prompts.length}
+          total={prompts.length}
           phase={phase}
           phaseStart={state.phaseStart}
           misses={state.misses}
@@ -176,7 +197,10 @@ export default function Game() {
       {phase === "results" && (
         <ResultsScreen
           dive={dive}
+          prompts={prompts}
           results={results}
+          player={player}
+          onRename={rename}
           onReplay={process.env.NODE_ENV === "development" ? replay : undefined}
         />
       )}

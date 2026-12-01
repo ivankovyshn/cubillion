@@ -1,4 +1,5 @@
-import type { Answer, Prompt } from "./types";
+import { ANSWER_TIERS, type TierId } from "./tiers";
+import type { Answer, ClosestPrompt, ListPrompt } from "./types";
 
 // Answer matching. Runs in the browser for the prototype; it moves to the
 // server once real answer lists exist, so the lists are never shipped to players.
@@ -19,9 +20,9 @@ export function normalizeAnswer(raw: string, ignoreWords: readonly string[] = []
   return s.replace(/[^a-z0-9+]/g, "");
 }
 
-const indexCache = new WeakMap<Prompt, Map<string, Answer>>();
+const indexCache = new WeakMap<ListPrompt, Map<string, Answer>>();
 
-function indexFor(prompt: Prompt): Map<string, Answer> {
+function indexFor(prompt: ListPrompt): Map<string, Answer> {
   const cached = indexCache.get(prompt);
   if (cached) return cached;
   const index = new Map<string, Answer>();
@@ -37,9 +38,20 @@ function indexFor(prompt: Prompt): Map<string, Answer> {
 
 export type CheckResult = { ok: true; answer: Answer } | { ok: false };
 
-export function checkAnswer(prompt: Prompt, raw: string): CheckResult {
+export function checkAnswer(prompt: ListPrompt, raw: string): CheckResult {
   const key = normalizeAnswer(raw, prompt.ignoreWords);
   if (!key) return { ok: false };
   const answer = indexFor(prompt).get(key);
   return answer ? { ok: true, answer } : { ok: false };
+}
+
+/** The extra attempt takes a plain number: "1,982" and "1982" both read as 1982. */
+export function parseGuess(raw: string): number | null {
+  const s = raw.replace(/[\s,_']/g, "");
+  return /^\d+(\.\d+)?$/.test(s) ? Number(s) : null;
+}
+
+export function closenessTier(prompt: ClosestPrompt, guess: number): TierId {
+  const off = Math.abs(guess - prompt.answer);
+  return ANSWER_TIERS.find((t) => off <= prompt.bands[t]) ?? "dnf";
 }
