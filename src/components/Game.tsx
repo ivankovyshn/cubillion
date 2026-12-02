@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { checkAnswer, closenessTier, normalizeAnswer, parseGuess } from "@/lib/answers";
 import { GAME } from "@/lib/config";
 import { divePrompts, getDive } from "@/lib/dive";
@@ -161,7 +161,14 @@ export default function Game() {
     };
   }, [phase, index, next]);
 
-  const start = useCallback(() => dispatch({ type: "start", at: performance.now() }), []);
+  // iOS opens the keyboard only for a focus() made during a tap, and the answer
+  // input doesn't exist yet when Start is tapped. So the tap focuses a stand-in
+  // input, and the answer input takes the focus over (keyboard still up) on mount.
+  const keyboard = useRef<HTMLInputElement>(null);
+  const start = useCallback(() => {
+    keyboard.current?.focus({ preventScroll: true });
+    dispatch({ type: "start", at: performance.now() });
+  }, []);
   const begin = useCallback((at: number) => dispatch({ type: "begin", at }), []);
   const timeout = useCallback(() => dispatch({ type: "timeout" }), []);
 
@@ -199,11 +206,15 @@ export default function Game() {
     dispatch({ type: "replay" });
   };
 
+  const help = () => setHelpOpen(true);
+  const playing = phase === "inspection" || phase === "answering" || phase === "flash";
+
   return (
     <>
-      <Header onHelp={() => setHelpOpen(true)} />
+      {/* The play screen has a header of its own (and none while the keyboard is up). */}
+      {!playing && <Header onHelp={help} />}
       {phase === "intro" && <IntroScreen dive={dive} answered={results.length} test={test} onStart={start} />}
-      {(phase === "inspection" || phase === "answering" || phase === "flash") && (
+      {playing && (
         <PlayScreen
           prompt={prompts[index]}
           index={index}
@@ -217,6 +228,7 @@ export default function Game() {
           onAnswer={answer}
           onTimeout={timeout}
           onNext={next}
+          onHelp={help}
         />
       )}
       {phase === "results" && (
@@ -230,6 +242,12 @@ export default function Game() {
         />
       )}
       <HowToModal open={helpOpen} onClose={() => setHelpOpen(false)} />
+      <input
+        ref={keyboard}
+        aria-hidden
+        tabIndex={-1}
+        className="pointer-events-none fixed top-0 left-0 size-px text-base opacity-0"
+      />
     </>
   );
 }
