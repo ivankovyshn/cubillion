@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { GAME } from "@/lib/config";
+import { CUBE_MOVES, GAME } from "@/lib/config";
+import { TIERS } from "@/lib/tiers";
 import { TierLegend } from "./TierLegend";
 
 export function HowToModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -46,12 +47,18 @@ export function HowToModal({ open, onClose }: { open: boolean; onClose: () => vo
   );
 }
 
+// "CR 5 moves, NR 4, Beginner 2, Newcomer 1"
+const CUBE_LINE = (["cr", "nr", "beginner", "newcomer"] as const)
+  .map((t, i) => `${TIERS[t].label} ${CUBE_MOVES[t]}${i === 0 ? " moves" : ""}`)
+  .join(", ");
+
 export function HowToRules() {
   const rows: [string, string][] = [
     [`${GAME.attempts}`, "attempts a day — the same for everyone"],
     [`${GAME.inspectionMs / 1000}s`, "inspection to read the prompt"],
     [`${GAME.answerMs / 1000}s`, "to type any answer that fits. Wrong? Try again until time runs out"],
-    ["+1", "extra attempt: a number to guess. One try — the closer, the better"],
+    [`+${GAME.extras}`, "extra attempts: a number to guess. One try each — the closer, the better"],
+    ["3x3", `every answer turns today's cube, step by step through CFOP. WR plays a whole step, ${CUBE_LINE}`],
   ];
   return (
     <ul className="space-y-2.5">

@@ -1,3 +1,4 @@
+import type { DailySolve } from "./cube";
 import type { AnswerTier, TierId } from "./tiers";
 
 export interface Answer {
@@ -26,7 +27,7 @@ export interface ListPrompt extends PromptBase {
   answers: Answer[];
 }
 
-/** The extra attempt: one numeric guess, judged by how far it is from the true value. */
+/** An extra attempt: one numeric guess, judged by how far it is from the true value. */
 export interface ClosestPrompt extends PromptBase {
   kind: "closest";
   answer: number;
@@ -45,7 +46,9 @@ export interface Dive {
   /** Attempts 1–5. */
   attempts: ListPrompt[];
   /** Played after the five attempts. */
-  extra: ClosestPrompt;
+  extras: ClosestPrompt[];
+  /** Today's scramble and its CFOP solution: attempts 1–5 solve cross and F2L, the extras OLL and PLL. */
+  solve: DailySolve;
 }
 
 export interface PromptResult {

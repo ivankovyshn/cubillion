@@ -104,6 +104,13 @@ body {
   }
 }
 
+/* The finished cube turning slowly on the results screen */
+@keyframes orbit {
+  to {
+    transform: rotateY(360deg);
+  }
+}
+
 .animate-pop {
   animation: pop 320ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
@@ -113,11 +120,15 @@ body {
 .animate-blink {
   animation: blink 1.1s ease-in-out infinite;
 }
+.animate-orbit {
+  animation: orbit 24s linear infinite;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .animate-pop,
   .animate-rise,
-  .animate-blink {
+  .animate-blink,
+  .animate-orbit {
     animation: none;
   }
 }

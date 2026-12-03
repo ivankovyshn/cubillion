@@ -18,7 +18,7 @@ interface Props {
 }
 
 const resumeLabel = (answered: number) =>
-  answered >= GAME.attempts ? "extra attempt" : `attempt ${answered + 1}`;
+  answered >= GAME.attempts ? `extra attempt ${answered - GAME.attempts + 1}` : `attempt ${answered + 1}`;
 
 export function IntroScreen({ dive, answered, test, onStart }: Props) {
   const resuming = answered > 0;

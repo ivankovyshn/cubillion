@@ -1,5 +1,6 @@
 import { DEMO_ATTEMPTS, DEMO_EXTRAS } from "@/data/demo-dive";
 import { GAME } from "./config";
+import { dailySolve } from "./cube";
 import { diveNumber, localDateKey } from "./daily";
 import type { Dive, Prompt } from "./types";
 
@@ -10,13 +11,13 @@ export function getDive(now: Date): Dive {
     { length: GAME.attempts },
     (_, i) => DEMO_ATTEMPTS[(number - 1 + i) % DEMO_ATTEMPTS.length],
   );
-  return {
-    number,
-    dateKey: localDateKey(now),
-    attempts,
-    extra: DEMO_EXTRAS[(number - 1) % DEMO_EXTRAS.length],
-  };
+  const extras = Array.from(
+    { length: GAME.extras },
+    (_, i) => DEMO_EXTRAS[((number - 1) * GAME.extras + i) % DEMO_EXTRAS.length],
+  );
+  const dateKey = localDateKey(now);
+  return { number, dateKey, attempts, extras, solve: dailySolve(dateKey) };
 }
 
-/** Play order: attempts 1–5, then the extra attempt. */
-export const divePrompts = (dive: Dive): Prompt[] => [...dive.attempts, dive.extra];
+/** Play order: attempts 1–5, then the extra attempts. */
+export const divePrompts = (dive: Dive): Prompt[] => [...dive.attempts, ...dive.extras];

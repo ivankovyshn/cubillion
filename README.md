@@ -1,6 +1,6 @@
 # Cubillion
 
-Daily cubing trivia: five attempts and an extra attempt a day, the same for everyone. Type any answer that fits — the rarer it is, the better the result written on your score sheet.
+Daily cubing trivia: five attempts and two extra attempts a day, the same for everyone. Type any answer that fits — the rarer it is, the better the result written on your score sheet, and the further it gets today's cube towards solved.
 
 ## Run it
 
@@ -19,11 +19,23 @@ Open http://localhost:3000.
 
 1. **Inspection** (3 s): the prompt is shown; typing or Enter starts the answer timer early.
 2. **Answer** (25 s): the answer is typed into the timer's display. Wrong answers shake and can be retried until time runs out (then DNF).
-3. **Result flash**: only the result, then the next prompt.
-4. **Extra attempt**: one question with an exact number (a year, a count). One guess; the result depends on how close it is (bands are set per question, e.g. exact = WR, ±1 = CR).
-5. **Score sheet**: every result written on a WCA-style score sheet, then share text and the answer boards.
+3. **The cube turns**, then the result shows, then the next prompt.
+4. **Extra attempts** (two): a question with an exact number each (a year, a count). One guess; the result depends on how close it is (bands are set per question, e.g. exact = WR, ±1 = CR).
+5. **Score sheet**: today's cube as the answers left it, every result written on a WCA-style score sheet, then share text and the answer boards.
 
 There are no points and no total: the score sheet is the result.
+
+### Today's cube
+
+Every day has a scramble and a CFOP solution, the same for everyone (`src/lib/cube.ts`, seeded by the date). Attempt 1 is the cross, attempts 2–5 the four F2L pairs, extra 1 OLL and extra 2 PLL. Each answer plays moves of that solution, in order:
+
+| Result | Moves |
+| --- | --- |
+| WR | the whole step of its attempt |
+| CR / NR / Beginner / Newcomer | 5 / 4 / 2 / 1 (`CUBE_MOVES` in `src/lib/config.ts`) |
+| DNF | none |
+
+Moves carry over: after a short answer, the next one first finishes the step left open. Every step is at least 6 moves, so only a WR finishes a step on its own, and only seven WRs solve the cube. The day's solution is built backwards (real algorithms, then the scramble is the whole solution undone), so every step solves exactly its part on its last move.
 
 | Result   | Meaning (attempts 1–5) | Colour |
 | -------- | ---------------------- | ------ |
@@ -44,6 +56,9 @@ Score sheet fields: Event and Group are fixed (`SCORE_SHEET` in `src/lib/config.
 | `src/lib/config.ts` | Attempts, timings, launch date, share URL, printed score-sheet fields |
 | `src/lib/tiers.ts` | Result names and colours |
 | `src/lib/answers.ts` | Answer matching and extra-attempt judging (moves server-side later) |
+| `src/lib/cube.ts` | Cube model, moves, algorithms and the daily scramble + solution |
+| `src/lib/progress.ts` | How many solution moves the results have played |
+| `src/components/Cube3D.tsx` | The 3D cube (CSS 3D, animated turns) |
 | `src/components/Game.tsx` | Game state machine |
 | `src/components/Stackmat.tsx` | The timer the answer is typed into |
 | `src/components/ScoreSheet.tsx` | The paper score sheet |

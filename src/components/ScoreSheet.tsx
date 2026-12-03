@@ -81,13 +81,13 @@ export function ScoreSheet({ dive, prompts, results, player, onRename }: Props) 
       </ol>
 
       <div className="mt-4 pl-5">
-        <Label>Extra attempt</Label>
+        <Label>Extra attempts</Label>
       </div>
-      <ol>
+      <ol className="space-y-2">
         {prompts.slice(GAME.attempts).map((prompt, i) => (
           <AttemptRow
             key={prompt.id}
-            n="–"
+            n={`E${i + 1}`}
             prompt={prompt}
             result={results[GAME.attempts + i]}
             initials={initials}
@@ -117,7 +117,7 @@ function AttemptRow({
   const tier = result ? TIERS[result.tier] : undefined;
   return (
     <li className="flex items-center">
-      <span className="w-5 shrink-0 text-[15px] font-bold">{n}</span>
+      <span className={"w-5 shrink-0 font-bold " + (n.length > 1 ? "text-[12px]" : "text-[15px]")}>{n}</span>
       <div className={`h-11 flex-1 ${ROW} ${BOX}`}>
         <Printed center small title={prompt.category}>
           {prompt.code}

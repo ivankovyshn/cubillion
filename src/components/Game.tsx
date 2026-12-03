@@ -3,8 +3,10 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { checkAnswer, closenessTier, normalizeAnswer, parseGuess } from "@/lib/answers";
 import { GAME } from "@/lib/config";
+import { spinMs } from "@/lib/cube";
 import { divePrompts, getDive } from "@/lib/dive";
 import { clearDive, loadDive, loadPlayer, savePlayer, saveDive } from "@/lib/storage";
+import { movesDone } from "@/lib/progress";
 import { isTestMode } from "@/lib/testMode";
 import type { TierId } from "@/lib/tiers";
 import type { Dive, Prompt, PromptResult } from "@/lib/types";
@@ -20,7 +22,7 @@ interface State {
   dive: Dive;
   /** Unlimited replays of today's prompts; see lib/testMode. */
   test: boolean;
-  /** Attempts 1–5, then the extra attempt. */
+  /** Attempts 1–5, then the extra attempts. */
   prompts: Prompt[];
   phase: Phase;
   /** Index of the current prompt. */
@@ -144,10 +146,17 @@ export default function Game() {
 
   const next = useCallback(() => dispatch({ type: "next", at: performance.now() }), []);
 
-  // Tier flash: advance automatically, or right away on Enter / tap.
+  // Today's cube: how many solution moves the results so far have played, and how
+  // long the latest answer's moves take to turn (the result is shown after them).
+  const done = movesDone(dive.solve, results);
+  const before = movesDone(dive.solve, results.slice(0, index));
+  const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const spin = phase === "flash" && !reduced ? spinMs(dive.solve.moves, before, done) : 0;
+
+  // Result flash: once the cube has turned, advance automatically, or right away on Enter / tap.
   useEffect(() => {
     if (phase !== "flash") return;
-    const id = setTimeout(next, GAME.flashMs);
+    const id = setTimeout(next, spin + GAME.flashMs);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Enter" && !e.repeat) {
         e.preventDefault();
@@ -159,7 +168,7 @@ export default function Game() {
       clearTimeout(id);
       window.removeEventListener("keydown", onKey);
     };
-  }, [phase, index, next]);
+  }, [phase, index, next, spin]);
 
   // iOS opens the keyboard only for a focus() made during a tap, and the answer
   // input doesn't exist yet when Start is tapped. So the tap focuses a stand-in
@@ -229,6 +238,9 @@ export default function Game() {
           onTimeout={timeout}
           onNext={next}
           onHelp={help}
+          solve={dive.solve}
+          done={done}
+          spinMs={spin}
         />
       )}
       {phase === "results" && (

@@ -14,7 +14,7 @@ const mono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "Cubillion — daily cubing trivia",
-  description: "Five cubing prompts and an extra attempt a day. Rare answers set records.",
+  description: "Five cubing prompts and two extra attempts a day. Rare answers solve the cube.",
 };
 
 export const viewport: Viewport = {

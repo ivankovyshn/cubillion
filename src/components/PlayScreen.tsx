@@ -2,8 +2,10 @@
 
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { GAME } from "@/lib/config";
+import type { DailySolve } from "@/lib/cube";
 import { ANSWER_TIERS, TIERS } from "@/lib/tiers";
 import type { Prompt, PromptResult } from "@/lib/types";
+import { Cube3D } from "./Cube3D";
 import { Header } from "./Header";
 import { SevenSegment } from "./SevenSegment";
 import { type Led, Stackmat } from "./Stackmat";
@@ -16,7 +18,7 @@ export type PlayPhase = "inspection" | "answering" | "flash";
 interface Props {
   prompt: Prompt;
   index: number;
-  /** All prompts in the dive, extra attempt included. */
+  /** All prompts in the dive, extra attempts included. */
   total: number;
   phase: PlayPhase;
   /** performance.now() when the current phase started */
@@ -31,6 +33,11 @@ interface Props {
   onTimeout: (at: number) => void;
   onNext: () => void;
   onHelp: () => void;
+  /** Today's cube, and how many of its solution moves the results have played so far. */
+  solve: DailySolve;
+  done: number;
+  /** How long the cube turns for the latest answer; its result shows after that. */
+  spinMs: number;
 }
 
 /** Timer-style clock: 0:24.37 */
@@ -61,6 +68,9 @@ export function PlayScreen(props: Props) {
     onTimeout,
     onNext,
     onHelp,
+    solve,
+    done,
+    spinMs,
   } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const displayRef = useRef<HTMLLabelElement>(null);
@@ -79,6 +89,15 @@ export function PlayScreen(props: Props) {
   const answering = phase === "answering";
   const flashing = phase === "flash";
   const result = flashing ? results[index] : undefined;
+
+  // The cube turns first; the result appears once it stops.
+  const [revealed, setRevealed] = useState(-1);
+  useEffect(() => {
+    if (!flashing) return;
+    const id = setTimeout(() => setRevealed(index), spinMs);
+    return () => clearTimeout(id);
+  }, [flashing, index, spinMs]);
+  const shown = flashing && (spinMs === 0 || revealed === index);
 
   const left = useCountdown(phaseStart, inspecting ? GAME.inspectionMs : GAME.answerMs, inspecting || answering, () =>
     inspecting ? onBegin(performance.now()) : onTimeout(performance.now()),
@@ -159,14 +178,14 @@ export function PlayScreen(props: Props) {
   } else {
     const remaining = GAME.answerMs - (result?.msUsed ?? GAME.answerMs);
     timerValue = clock(remaining);
-    timerColor = result ? TIERS[result.tier].color : "var(--color-faint)";
+    timerColor = !result ? "var(--color-faint)" : shown ? TIERS[result.tier].color : "var(--color-fg)";
     timerLabel = "Stop";
     progress = remaining / GAME.answerMs;
     led = "off";
   }
 
-  const attempts = total - 1;
-  const tier = result ? TIERS[result.tier] : undefined;
+  const attempts = GAME.attempts;
+  const tier = result && shown ? TIERS[result.tier] : undefined;
 
   return (
     <div className="fixed inset-x-0 top-0 overflow-hidden" style={frame} onMouseDown={keepFocus} onClick={refocus}>
@@ -179,29 +198,47 @@ export function PlayScreen(props: Props) {
                 {i === attempts && <span className="font-mono text-xs text-faint">+</span>}
                 <Sticker
                   tier={results[i]?.tier}
-                  state={i < results.length ? "done" : i === index ? "current" : "todo"}
+                  state={
+                    i < results.length && (i !== index || !flashing || shown)
+                      ? "done"
+                      : i === index
+                        ? "current"
+                        : "todo"
+                  }
                   className="size-5"
                 />
               </span>
             ))}
           </div>
           <span className="font-mono text-xs text-muted tabular-nums">
-            {isExtra ? "Extra attempt" : `Attempt ${index + 1}/${attempts}`}
+            {isExtra ? `Extra ${index - attempts + 1}/${GAME.extras}` : `Attempt ${index + 1}/${attempts}`}
           </span>
         </div>
 
-        <div key={prompt.id} className={"animate-rise shrink-0 space-y-2 " + (compact ? "mt-3" : "mt-5")}>
-          <div className="font-mono text-[11px] tracking-[0.22em] text-amber uppercase">
-            {isExtra ? `Extra · ${prompt.category}` : prompt.category}
+        {/* With the keyboard up there is little room: while the cube turns, it takes the prompt's place. */}
+        {!(compact && flashing) && (
+          <div key={prompt.id} className={"animate-rise shrink-0 space-y-2 " + (compact ? "mt-3" : "mt-5")}>
+            <div className="font-mono text-[11px] tracking-[0.22em] text-amber uppercase">
+              {isExtra ? `Extra · ${prompt.category}` : prompt.category}
+            </div>
+            <h1 className={"leading-[1.15] font-semibold text-balance " + (compact ? "text-[22px]" : "text-[26px]")}>
+              {prompt.text}
+            </h1>
           </div>
-          <h1 className={"leading-[1.15] font-semibold text-balance " + (compact ? "text-[22px]" : "text-[26px]")}>
-            {prompt.text}
-          </h1>
-        </div>
+        )}
+
+        <Cube3D
+          solve={solve}
+          done={done}
+          showStep={!compact}
+          className={"min-h-0 flex-1 " + (compact ? "py-1" : "py-3")}
+        />
 
         {/* Feedback and the timer hug the bottom edge, where the thumbs and the keyboard are. */}
-        <div className="mt-auto flex shrink-0 flex-col gap-3 pt-4">
-          {flashing && result && tier ? (
+        <div className="flex shrink-0 flex-col gap-3">
+          {flashing && !shown ? (
+            <p className="min-h-4" />
+          ) : flashing && result && tier ? (
             <button
               type="button"
               onClick={onNext}
@@ -315,10 +352,10 @@ export function PlayScreen(props: Props) {
                         (flashing ? "caret-transparent" : "caret-amber")
                       }
                     />
-                    {flashing && tier && (
+                    {flashing && result && (
                       <span
                         className="pointer-events-none absolute inset-0 truncate py-1 font-mono text-base"
-                        style={{ color: tier.color }}
+                        style={{ color: tier?.color ?? "var(--color-fg)" }}
                       >
                         {result?.display ?? "Time's up"}
                       </span>

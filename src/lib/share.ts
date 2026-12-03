@@ -5,12 +5,13 @@ import type { Dive, PromptResult } from "./types";
 /**
  * Cubillion #1
  * WR · NR · Beginner · DNF · CR
- * Extra: NR
+ * Extra: NR · WR
  */
 export function buildShareText(dive: Dive, results: PromptResult[]): string {
   const label = (i: number) => TIERS[results[i]?.tier ?? "dnf"].label;
   const attempts = dive.attempts.map((_, i) => label(i)).join(" · ");
-  const lines = [`Cubillion #${dive.number}`, attempts, `Extra: ${label(dive.attempts.length)}`];
+  const extras = dive.extras.map((_, i) => label(dive.attempts.length + i)).join(" · ");
+  const lines = [`Cubillion #${dive.number}`, attempts, `Extra: ${extras}`];
   if (GAME.shareUrl) lines.push(GAME.shareUrl);
   return lines.join("\n");
 }
