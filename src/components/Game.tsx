@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { checkAnswer, closenessTier, normalizeAnswer, parseGuess } from "@/lib/answers";
 import { GAME } from "@/lib/config";
-import { spinMs } from "@/lib/cube";
+import { dailySolve, spinMs } from "@/lib/cube";
 import { divePrompts, getDive } from "@/lib/dive";
 import { clearDive, loadDive, loadPlayer, savePlayer, saveDive } from "@/lib/storage";
 import { movesDone } from "@/lib/progress";
@@ -20,6 +20,8 @@ type Phase = "intro" | "inspection" | "answering" | "flash" | "results";
 
 interface State {
   dive: Dive;
+  /** Test mode: seed of a fresh scramble from Play again; unset = the day's own cube. */
+  scramble?: string;
   /** Unlimited replays of today's prompts; see lib/testMode. */
   test: boolean;
   /** Attempts 1–5, then the extra attempts. */
@@ -52,16 +54,20 @@ type Action =
     }
   | { type: "timeout" }
   | { type: "next"; at: number }
-  | { type: "replay" };
+  | { type: "replay"; scramble: string };
 
 function init(): State {
   const dive = getDive(new Date());
   const prompts = divePrompts(dive);
   const test = isTestMode();
-  const results = loadDive(dive.dateKey, test)?.results.slice(0, prompts.length) ?? [];
+  const saved = loadDive(dive.dateKey, test);
+  const results = saved?.results.slice(0, prompts.length) ?? [];
   const done = results.length >= prompts.length;
+  // A test replay in progress keeps the fresh scramble it was given.
+  const scramble = test ? saved?.scramble : undefined;
   return {
-    dive,
+    dive: scramble ? { ...dive, solve: dailySolve(scramble) } : dive,
+    scramble,
     test,
     prompts,
     phase: done ? "results" : "intro",
@@ -129,7 +135,17 @@ function reducer(state: State, action: Action): State {
     }
 
     case "replay":
-      return { ...state, phase: "intro", index: 0, phaseStart: 0, misses: [], repeat: false, results: [] };
+      return {
+        ...state,
+        dive: { ...state.dive, solve: dailySolve(action.scramble) },
+        scramble: action.scramble,
+        phase: "intro",
+        index: 0,
+        phaseStart: 0,
+        misses: [],
+        repeat: false,
+        results: [],
+      };
   }
 }
 
@@ -137,12 +153,12 @@ export default function Game() {
   const [state, dispatch] = useReducer(reducer, undefined, init);
   const [helpOpen, setHelpOpen] = useState(false);
   const [player, setPlayer] = useState(loadPlayer);
-  const { dive, test, prompts, phase, index, results } = state;
+  const { dive, scramble, test, prompts, phase, index, results } = state;
 
   // Persist progress after every answer, so a reload resumes instead of restarting.
   useEffect(() => {
-    if (results.length > 0) saveDive({ dateKey: dive.dateKey, number: dive.number, results }, test);
-  }, [dive, results, test]);
+    if (results.length > 0) saveDive({ dateKey: dive.dateKey, number: dive.number, results, scramble }, test);
+  }, [dive, results, test, scramble]);
 
   const next = useCallback(() => dispatch({ type: "next", at: performance.now() }), []);
 
@@ -210,9 +226,10 @@ export default function Game() {
     savePlayer(next);
   };
 
+  // Test mode: same prompts, but a fresh scramble every time, to see how different days' cubes play.
   const replay = () => {
     clearDive(dive.dateKey, test);
-    dispatch({ type: "replay" });
+    dispatch({ type: "replay", scramble: `${dive.dateKey}:${Math.random().toString(36).slice(2, 10)}` });
   };
 
   const help = () => setHelpOpen(true);

@@ -13,7 +13,7 @@ Open http://localhost:3000.
 
 **Live:** https://ivankovyshn.github.io/cubillion/ (test mode: https://ivankovyshn.github.io/cubillion/?test). Every push to `main` builds the game as static files and publishes it to GitHub Pages (`.github/workflows/pages.yml`). Pages has no server, so this hosting is for the design stage only; it changes once there is an answer database.
 
-**Test mode** lets you play today's prompts as many times as you like: the results screen gets a **Play again** button, and test plays are saved apart from the real daily result. It is always on under `npm run dev`; on any other build add `?test` to the URL.
+**Test mode** lets you play today's prompts as many times as you like: the results screen gets a **Play again** button, and test plays are saved apart from the real daily result. Every Play again also gets a fresh scramble for the cube, so you can see how different days' cubes play (the first test play uses the day's own). It is always on under `npm run dev`; on any other build add `?test` to the URL.
 
 ## How a round works
 

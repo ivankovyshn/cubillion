@@ -4,6 +4,8 @@ export interface SavedDive {
   dateKey: string;
   number: number;
   results: PromptResult[];
+  /** Test mode: seed of the cube when a replay asked for a fresh scramble. */
+  scramble?: string;
 }
 
 // v2: tiers were renamed and points dropped, so v1 saves can't be read.
