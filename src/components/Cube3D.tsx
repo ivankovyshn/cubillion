@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Cubie,
   type DailySolve,
@@ -18,8 +18,8 @@ import {
 } from "@/lib/cube";
 
 // The day's cube in CSS 3D: 26 cubies, each a box of six faces. Turns are
-// animated frame by frame by writing each cubie's transform directly, so React
-// only renders the structure once.
+// animated frame by frame by writing the turning cubies' transforms directly,
+// so React renders the cubies once and never during a turn.
 
 interface Props {
   solve: DailySolve;
@@ -62,7 +62,13 @@ function focusAt(solve: DailySolve, applied: number, resting: boolean): Focus {
   return resting && atBoundary ? { step: step - 1, complete: true } : { step, complete: false };
 }
 
-const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+// Turn speed profiles (t = share of the turn's time → share of its angle). A run of
+// turns starts slowly and settles at the end, but inside the run every turn keeps
+// moving, so the cube never stalls between two turns.
+const inOut = (t: number) => 0.5 - Math.cos(Math.PI * t) / 2;
+const easeIn = (t: number) => 1 - Math.cos((Math.PI * t) / 2);
+const easeOut = (t: number) => Math.sin((Math.PI * t) / 2);
+const cruise = (t: number) => 0.7 * t + 0.3 * inOut(t);
 
 /** Logical (y up) → CSS (y down) matrix3d for a rotation and a translation. */
 function matrix3d(m: Mat3, t: [number, number, number]): string {
@@ -85,6 +91,9 @@ class Engine {
   focus: Focus = { step: -1, complete: false };
   private raf = 0;
   private moveStart = 0;
+  /** First move of the current run of turns. */
+  private runStart = 0;
+  private camera = "";
 
   constructor(
     private solve: DailySolve,
@@ -123,6 +132,7 @@ class Engine {
     }
     if (!this.raf && this.applied < this.target) {
       this.moveStart = performance.now();
+      this.runStart = this.applied;
       this.raf = requestAnimationFrame(this.tick);
       this.view();
     }
@@ -146,22 +156,35 @@ class Engine {
       this.draw();
       this.view();
     } else {
-      this.draw(move, ease(Math.max(0, t)));
+      const first = this.applied === this.runStart;
+      const last = this.applied === this.target - 1;
+      const profile = first && last ? inOut : first ? easeIn : last ? easeOut : cruise;
+      this.draw(move, profile(Math.max(0, t)));
     }
     if (this.applied < this.target) this.raf = requestAnimationFrame(this.tick);
   };
 
-  /** Writes every cubie's transform; `move` is a turn in progress, `t` its share done. */
+  /**
+   * Writes cubie transforms: all of them at rest, or, with `move` (a turn `t` of the
+   * way done), only the cubies in the turning layers — the rest have not moved.
+   */
   draw(move?: Turn, t = 0) {
     if (!this.unit) return;
     const layer = move ? rotation(move.axis, (move.quarters * Math.PI * t) / 2) : null;
     this.cube.forEach((c, i) => {
       const el = this.els[i];
       if (!el) return;
-      const moving = layer && move && move.layers.includes(c.pos[move.axis]);
-      const rot = moving ? multiply(layer, c.rot) : c.rot;
-      const pos = moving ? transform(layer, c.pos) : c.pos;
-      el.style.transform = matrix3d(rot, [pos[0] * this.unit, pos[1] * this.unit, pos[2] * this.unit]);
+      if (layer && move) {
+        if (!move.layers.includes(c.pos[move.axis])) return;
+        const pos = transform(layer, c.pos);
+        el.style.transform = matrix3d(multiply(layer, c.rot), [
+          pos[0] * this.unit,
+          pos[1] * this.unit,
+          pos[2] * this.unit,
+        ]);
+      } else {
+        el.style.transform = matrix3d(c.rot, [c.pos[0] * this.unit, c.pos[1] * this.unit, c.pos[2] * this.unit]);
+      }
     });
   }
 
@@ -180,7 +203,11 @@ class Engine {
     // Turn the short way round.
     yaw += 360 * Math.round((this.yaw - yaw) / 360);
     this.yaw = yaw;
-    this.scene.style.transform = `rotateX(${tilt}deg) rotateY(${yaw}deg)`;
+    const camera = `rotateX(${tilt}deg) rotateY(${yaw}deg)`;
+    if (camera !== this.camera) {
+      this.camera = camera;
+      this.scene.style.transform = camera;
+    }
     if (step !== this.focus.step || focus.complete !== this.focus.complete) {
       this.focus = focus;
       this.onFocus(focus);
@@ -188,13 +215,42 @@ class Engine {
   }
 }
 
-export function Cube3D({ solve, done, showStep = false, orbit = false, className = "" }: Props) {
+export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbit = false, className = "" }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLDivElement | null)[]>([]);
   const engine = useRef<Engine | null>(null);
   const doneRef = useRef(done);
   const [focus, setFocus] = useState(() => focusAt(solve, done, true));
+
+  // The 26 cubies never change after the first render (the engine moves them), so the
+  // same elements are reused and React skips them when the caption or the parent updates.
+  const cubies = useMemo(
+    () =>
+      HOMES.map((home, i) => (
+        <div
+          key={home.join()}
+          ref={(el) => {
+            els.current[i] = el;
+          }}
+          className="absolute -top-[calc(var(--u)/2)] -left-[calc(var(--u)/2)] size-(--u) [transform-style:preserve-3d]"
+        >
+          {FACES.map((face) => {
+            const sticker = face.dir.some((d, axis) => d !== 0 && d === home[axis]);
+            return (
+              <div
+                key={face.css}
+                className="absolute inset-0 bg-[#0b0c0f] backface-hidden"
+                style={{ transform: `${face.css} translateZ(calc(var(--u) / 2))` }}
+              >
+                {sticker && <div className="absolute inset-[7%] rounded-[14%]" style={{ background: face.color }} />}
+              </div>
+            );
+          })}
+        </div>
+      )),
+    [],
+  );
 
   useEffect(() => {
     doneRef.current = done;
@@ -232,32 +288,7 @@ export function Cube3D({ solve, done, showStep = false, orbit = false, className
     <div className={`flex flex-col ${className}`}>
       <div ref={boxRef} className="relative min-h-0 flex-1" aria-hidden>
         <div ref={sceneRef} className="absolute top-1/2 left-1/2 [transform-style:preserve-3d]">
-          <div className={`[transform-style:preserve-3d] ${orbit ? "animate-orbit" : ""}`}>
-            {HOMES.map((home, i) => (
-              <div
-                key={home.join()}
-                ref={(el) => {
-                  els.current[i] = el;
-                }}
-                className="absolute -top-[calc(var(--u)/2)] -left-[calc(var(--u)/2)] size-(--u) [transform-style:preserve-3d]"
-              >
-                {FACES.map((face) => {
-                  const sticker = face.dir.some((d, axis) => d !== 0 && d === home[axis]);
-                  return (
-                    <div
-                      key={face.css}
-                      className="absolute inset-0 rounded-[10%] bg-[#0b0c0f] backface-hidden"
-                      style={{ transform: `${face.css} translateZ(calc(var(--u) / 2))` }}
-                    >
-                      {sticker && (
-                        <div className="absolute inset-[7%] rounded-[14%]" style={{ background: face.color }} />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-          </div>
+          <div className={`[transform-style:preserve-3d] ${orbit ? "animate-orbit" : ""}`}>{cubies}</div>
         </div>
       </div>
       {showStep && (
@@ -269,4 +300,4 @@ export function Cube3D({ solve, done, showStep = false, orbit = false, className
       )}
     </div>
   );
-}
+});
