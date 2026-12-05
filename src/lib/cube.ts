@@ -88,8 +88,10 @@ export function invertMove(token: string): string {
 
 export const invertMoves = (moves: string[]): string[] => moves.map(invertMove).reverse();
 
-/** How long a turn takes on screen. */
-export const turnMs = (token: string) => (token.includes("2") ? 270 : 190);
+/** How long a turn takes on screen: a quarter turn, and a half turn (R2). */
+const QUARTER_TURN_MS = 255;
+const HALF_TURN_MS = 360;
+export const turnMs = (token: string) => (token.includes("2") ? HALF_TURN_MS : QUARTER_TURN_MS);
 
 /** Time to play moves[from..to). */
 export function spinMs(moves: string[], from: number, to: number): number {
