@@ -15,6 +15,9 @@ const mono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "Cubillion — daily cubing trivia",
   description: "Five cubing prompts and two extra attempts a day. Rare answers solve the cube.",
+  applicationName: "Cubillion",
+  // Name and status bar when added to an iPhone home screen (icon: app/apple-icon.png).
+  appleWebApp: { capable: true, title: "Cubillion", statusBarStyle: "black" },
 };
 
 export const viewport: Viewport = {

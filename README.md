@@ -13,6 +13,8 @@ Open http://localhost:3000.
 
 **Live:** https://ivankovyshn.github.io/cubillion/ (test mode: https://ivankovyshn.github.io/cubillion/?test). Every push to `main` builds the game as static files and publishes it to GitHub Pages (`.github/workflows/pages.yml`). Pages has no server, so this hosting is for the design stage only; it changes once there is an answer database.
 
+**On a phone**, Share → Add to Home Screen puts the game on the home screen with its own icon, and it opens like an app, without the browser bars. It opens the page it was added from, so adding it from the `?test` link keeps test mode. A home-screen app keeps its own saved results, apart from the browser's.
+
 **Test mode** lets you play today's prompts as many times as you like: the results screen gets a **Play again** button, and test plays are saved apart from the real daily result. Every Play again also gets a fresh scramble for the cube, so you can see how different days' cubes play (the first test play uses the day's own). It is always on under `npm run dev`; on any other build add `?test` to the URL.
 
 ## How a round works
@@ -59,6 +61,7 @@ Score sheet fields: Event and Group are fixed (`SCORE_SHEET` in `src/lib/config.
 | `src/lib/cube.ts` | Cube model, moves, algorithms and the daily scramble + solution |
 | `src/lib/progress.ts` | How many solution moves the results have played |
 | `src/components/Cube3D.tsx` | The 3D cube (CSS 3D, animated turns) |
+| `src/app/manifest.ts`, `src/app/apple-icon.png`, `public/icons/` | Home-screen app: name, icons (drawn by `scripts/app-icons.sh`) |
 | `src/components/Game.tsx` | Game state machine |
 | `src/components/Stackmat.tsx` | The timer the answer is typed into |
 | `src/components/ScoreSheet.tsx` | The paper score sheet |
