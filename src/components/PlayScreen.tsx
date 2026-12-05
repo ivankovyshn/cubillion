@@ -215,79 +215,69 @@ export function PlayScreen(props: Props) {
           </span>
         </div>
 
-        {/* With the keyboard up there is little room: while the cube turns, it takes the prompt's place. */}
-        {!(compact && flashing) && (
-          <div key={prompt.id} className={"animate-rise shrink-0 space-y-2 " + (compact ? "mt-3" : "mt-5")}>
+        {/* With the keyboard up (compact) height is short, so the cube sits beside the prompt;
+            otherwise it fills the space between the prompt and the timer. The prompt keeps room
+            for its usual number of lines, so the cube doesn't change size from one prompt to the next. */}
+        <div className={compact ? "mt-3 flex shrink-0 items-stretch gap-2" : "contents"}>
+          <div key={prompt.id} className={"animate-rise space-y-2 " + (compact ? "min-w-0 flex-1" : "mt-5 shrink-0")}>
             <div className="font-mono text-[11px] tracking-[0.22em] text-amber uppercase">
               {isExtra ? `Extra · ${prompt.category}` : prompt.category}
             </div>
-            <h1 className={"leading-[1.15] font-semibold text-balance " + (compact ? "text-[22px]" : "text-[26px]")}>
+            <h1
+              className={
+                "leading-[1.15] font-semibold text-balance " + (compact ? "text-[20px]" : "min-h-[3.45em] text-[26px]")
+              }
+            >
               {prompt.text}
             </h1>
           </div>
-        )}
 
-        <Cube3D
-          solve={solve}
-          done={done}
-          showStep={!compact}
-          className={"min-h-0 flex-1 " + (compact ? "py-1" : "py-3")}
-        />
+          <Cube3D
+            solve={solve}
+            done={done}
+            showStep={!compact}
+            className={compact ? "min-h-[136px] w-[44%] shrink-0" : "min-h-0 flex-1 py-3"}
+          />
+        </div>
+        {compact && <div className="min-h-0 flex-1" />}
 
-        {/* Feedback and the timer hug the bottom edge, where the thumbs and the keyboard are. */}
+        {/* Feedback and the timer hug the bottom edge, where the thumbs and the keyboard are.
+            The feedback is always the same height (misses, the hint, or the result), so the
+            cube above never jumps in size while it turns. */}
         <div className="flex shrink-0 flex-col gap-3">
-          {flashing && !shown ? (
-            <p className="min-h-4" />
-          ) : flashing && result && tier ? (
+          {flashing ? (
             <button
               type="button"
               onClick={onNext}
-              className={"animate-pop block w-full rounded-xl border text-left " + (compact ? "px-4 py-3" : "p-4")}
-              style={{
-                borderColor: `color-mix(in oklab, ${tier.color} 45%, transparent)`,
-                background: `color-mix(in oklab, ${tier.color} 9%, transparent)`,
-              }}
+              disabled={!shown}
+              aria-live="polite"
+              className="block h-14 w-full text-left"
             >
-              {/* Two rows, so long tier names (Beginner, Newcomer) don't squeeze the answer on a phone. */}
-              <span className="flex items-baseline justify-between gap-3">
-                <span
-                  className={"font-mono font-bold " + (compact ? "text-2xl" : "text-3xl")}
-                  style={{ color: tier.color }}
-                >
-                  {tier.label}
-                </span>
-                <span className="shrink-0 font-mono text-xs text-faint">next ↵</span>
-              </span>
-              <span className="mt-1.5 block">
-                {isExtra && result.display !== null && (
-                  <span className="block font-mono text-[10px] tracking-[0.2em] text-muted uppercase">Your guess</span>
-                )}
-                <span className="block text-lg leading-snug font-semibold break-words">
-                  {result.display ?? "Time's up"}
-                </span>
-                {result.corrected && result.input && (
-                  <span className="mt-0.5 block font-mono text-[11px] break-words text-faint">
-                    you typed “{result.input}”
+              {shown && result && tier && (
+                <span className="animate-pop flex h-full flex-col justify-center">
+                  <span className="flex items-baseline gap-3">
+                    <span className="shrink-0 font-mono text-2xl font-bold" style={{ color: tier.color }}>
+                      {tier.label}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-lg font-semibold">
+                      {result.display ?? "Time's up"}
+                    </span>
+                    <span className="shrink-0 font-mono text-xs text-faint">next ↵</span>
                   </span>
-                )}
-              </span>
+                  <span className="block h-4 truncate font-mono text-[11px] leading-4 text-faint">
+                    {result.corrected && result.input
+                      ? `you typed “${result.input}”`
+                      : isExtra && result.display !== null
+                        ? "your guess"
+                        : ""}
+                  </span>
+                </span>
+              )}
             </button>
           ) : (
-            <div className="space-y-3">
-              {misses.length > 0 && (
-                <ul className="flex flex-wrap gap-1.5">
-                  {misses.map((m, i) => (
-                    <li
-                      key={i}
-                      className="rounded-md border border-line px-2 py-0.5 font-mono text-xs text-faint line-through"
-                    >
-                      {m}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {isExtra && (
-                <ul className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px]">
+            <div className="flex h-14 flex-col justify-end gap-1.5">
+              {isExtra ? (
+                <ul className="flex h-6 items-center gap-x-3 overflow-hidden font-mono text-[11px] whitespace-nowrap">
                   {ANSWER_TIERS.map((t) => (
                     <li key={t}>
                       <span style={{ color: TIERS[t].color }}>{TIERS[t].label}</span>{" "}
@@ -295,8 +285,23 @@ export function PlayScreen(props: Props) {
                     </li>
                   ))}
                 </ul>
+              ) : (
+                // One row, newest first; older misses slide off to the right.
+                <ul className="flex h-6 items-center gap-1.5 overflow-hidden">
+                  {misses
+                    .map((m, i) => ({ m, i }))
+                    .reverse()
+                    .map(({ m, i }) => (
+                      <li
+                        key={i}
+                        className="shrink-0 rounded-md border border-line px-2 py-0.5 font-mono text-xs text-faint line-through"
+                      >
+                        {m}
+                      </li>
+                    ))}
+                </ul>
               )}
-              <p className="min-h-4 font-mono text-xs" aria-live="polite">
+              <p className="h-4 truncate font-mono text-xs leading-4" aria-live="polite">
                 {misses.length > 0 ? (
                   <span key={`${misses.length}-${repeat}`} style={{ color: "var(--color-tier-wr)" }}>
                     {repeat ? "Already tried that one" : "Not on the list — try another"}

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Cubie,
   type DailySolve,
@@ -44,6 +44,13 @@ const FACES: { dir: [number, number, number]; css: string; color: string }[] = [
 
 const HOMES = solvedCube().map((c) => c.home);
 
+/**
+ * The cube is built at one fixed size (a cubie is UNIT px, the cube 3 × UNIT) and scaled
+ * as a whole to fit its box. A change of the box's size (the keyboard, a longer prompt)
+ * then eases the scale instead of rebuilding the cube at a new size in one jump.
+ */
+const UNIT = 40;
+
 /** Camera: from below for the cross, turned to face each F2L slot, from above for the last layer. */
 const SLOT_YAW = [-35, -125, 145, 55];
 
@@ -86,7 +93,7 @@ class Engine {
   cube: Cubie[];
   applied: number;
   target: number;
-  unit = 0;
+  unit = UNIT;
   yaw = SLOT_YAW[0];
   focus: Focus = { step: -1, complete: false };
   private raf = 0;
@@ -105,11 +112,6 @@ class Engine {
     this.cube = cubeAt(solve, done);
     this.applied = done;
     this.target = done;
-  }
-
-  resize(edge: number) {
-    this.unit = edge / 3;
-    this.draw();
   }
 
   to(done: number) {
@@ -217,6 +219,7 @@ class Engine {
 
 export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbit = false, className = "" }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
+  const zoomRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLDivElement | null)[]>([]);
   const engine = useRef<Engine | null>(null);
@@ -259,21 +262,29 @@ export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbi
 
   useEffect(() => {
     const box = boxRef.current;
+    const zoom = zoomRef.current;
     const scene = sceneRef.current;
-    if (!box || !scene) return;
+    if (!box || !zoom || !scene) return;
     const e = new Engine(solve, els.current, scene, setFocus, doneRef.current);
     engine.current = e;
+    e.draw();
     e.view();
-    // Ease camera moves only after the first frame, so the cube doesn't swing into view.
+    // Ease camera moves and size changes only after the first frame and the first
+    // measure, so the cube doesn't swing or grow into view.
+    let sized = false;
     const first = requestAnimationFrame(() => {
       scene.style.transition = "transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1)";
     });
     const observer = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       const edge = Math.max(0, Math.min(width / 1.55, height / 1.7, 190));
-      box.style.setProperty("--u", `${edge / 3}px`);
-      box.style.perspective = `${Math.round(edge * 5)}px`;
-      e.resize(edge);
+      zoom.style.transform = `scale(${(edge / (3 * UNIT)).toFixed(4)})`;
+      if (!sized) {
+        sized = true;
+        requestAnimationFrame(() => {
+          zoom.style.transition = "transform 300ms ease-out";
+        });
+      }
     });
     observer.observe(box);
     return () => {
@@ -287,8 +298,15 @@ export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbi
   return (
     <div className={`flex flex-col ${className}`}>
       <div ref={boxRef} className="relative min-h-0 flex-1" aria-hidden>
-        <div ref={sceneRef} className="absolute top-1/2 left-1/2 [transform-style:preserve-3d]">
-          <div className={`[transform-style:preserve-3d] ${orbit ? "animate-orbit" : ""}`}>{cubies}</div>
+        {/* Flat (not preserve-3d): the 3D cube is drawn once with its perspective, then scaled. */}
+        <div
+          ref={zoomRef}
+          className="absolute top-1/2 left-1/2"
+          style={{ perspective: `${UNIT * 15}px`, transform: "scale(0)", "--u": `${UNIT}px` } as CSSProperties}
+        >
+          <div ref={sceneRef} className="absolute [transform-style:preserve-3d]">
+            <div className={`[transform-style:preserve-3d] ${orbit ? "animate-orbit" : ""}`}>{cubies}</div>
+          </div>
         </div>
       </div>
       {showStep && (
