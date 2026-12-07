@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { stepAt } from "@/lib/cube";
 import { formatCountdown, msUntilNextDive } from "@/lib/daily";
-import { movesDone } from "@/lib/progress";
+import { type MoveRun, moveRuns, movesDone, movesLabel, stepStatus } from "@/lib/progress";
 import { buildShareText } from "@/lib/share";
 import type { Player } from "@/lib/storage";
 import { ANSWER_TIERS, TIERS } from "@/lib/tiers";
 import type { ClosestPrompt, Dive, ListPrompt, Prompt, PromptResult } from "@/lib/types";
 import { Cube3D } from "./Cube3D";
 import { ScoreSheet } from "./ScoreSheet";
+import { SolveProgress } from "./SolveProgress";
 import { TestNote } from "./TestNote";
 import { Sticker, TierBadge } from "./TierBadge";
 
@@ -26,7 +26,8 @@ interface Props {
 export function ResultsScreen({ dive, prompts, results, player, onRename, onReplay }: Props) {
   const shareText = buildShareText(dive, results);
   const done = movesDone(dive.solve, results);
-  const stoppedAt = dive.solve.steps[stepAt(dive.solve, done)];
+  const solved = done >= dive.solve.moves.length;
+  const runs = moveRuns(dive.solve, results);
   const [copied, setCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -47,15 +48,21 @@ export function ResultsScreen({ dive, prompts, results, player, onRename, onRepl
 
   return (
     <div className="animate-rise flex flex-col gap-6 pt-1">
-      {/* Where today's answers got the cube. */}
-      <section aria-label="Today's cube" className="flex flex-col items-center gap-1">
+      {/* Where today's answers got the cube, and how many moves each of them played. */}
+      <section aria-label="Today's cube" className="flex flex-col gap-1">
         <Cube3D solve={dive.solve} done={done} orbit className="h-44 w-full" />
-        <p
-          className="font-mono text-[11px] tracking-[0.22em] uppercase"
-          style={{ color: stoppedAt ? "var(--color-muted)" : "var(--color-tier-nr)" }}
-        >
-          {stoppedAt ? `Unsolved · ${stoppedAt.name}` : "Solved"}
-        </p>
+        <SolveProgress
+          solve={dive.solve}
+          runs={runs.map((run, i) => ({ ...run, color: TIERS[results[i].tier].color }))}
+          applied={done}
+          label={
+            solved ? (
+              <span style={{ color: "var(--color-tier-nr)" }}>Solved</span>
+            ) : (
+              `Unsolved · ${stepStatus(dive.solve, done)}`
+            )
+          }
+        />
       </section>
 
       <ScoreSheet dive={dive} prompts={prompts} results={results} player={player} onRename={onRename} />
@@ -89,9 +96,15 @@ export function ResultsScreen({ dive, prompts, results, player, onRename, onRepl
         <ol className="space-y-2">
           {prompts.map((prompt, i) =>
             prompt.kind === "list" ? (
-              <ListRow key={prompt.id} n={i + 1} prompt={prompt} result={results[i]} />
+              <ListRow key={prompt.id} n={i + 1} prompt={prompt} result={results[i]} run={runs[i]} />
             ) : (
-              <ExtraRow key={prompt.id} n={i - dive.attempts.length + 1} prompt={prompt} result={results[i]} />
+              <ExtraRow
+                key={prompt.id}
+                n={i - dive.attempts.length + 1}
+                prompt={prompt}
+                result={results[i]}
+                run={runs[i]}
+              />
             ),
           )}
         </ol>
@@ -105,13 +118,24 @@ export function ResultsScreen({ dive, prompts, results, player, onRename, onRepl
   );
 }
 
-function RowHead({ kicker, prompt, result }: { kicker: string; prompt: Prompt; result?: PromptResult }) {
+interface RowProps<P extends Prompt> {
+  n: number;
+  prompt: P;
+  result?: PromptResult;
+  /** The cube moves this answer played. */
+  run?: MoveRun;
+}
+
+function RowHead({ kicker, prompt, result, run }: { kicker: string } & Omit<RowProps<Prompt>, "n">) {
   const tier = result?.tier ?? "dnf";
   return (
     <div className="flex items-start gap-3">
       <Sticker tier={tier} className="mt-1 size-3.5 shrink-0" />
       <div className="min-w-0 flex-1">
-        <div className="font-mono text-[10px] tracking-[0.2em] text-faint uppercase">{kicker}</div>
+        <div className="font-mono text-[10px] tracking-[0.2em] text-faint uppercase">
+          {kicker}
+          {run && <span className="text-muted"> · {movesLabel(run)}</span>}
+        </div>
         <div className="text-sm text-muted">{prompt.text}</div>
       </div>
       <TierBadge tier={tier} />
@@ -119,10 +143,10 @@ function RowHead({ kicker, prompt, result }: { kicker: string; prompt: Prompt; r
   );
 }
 
-function ListRow({ n, prompt, result }: { n: number; prompt: ListPrompt; result?: PromptResult }) {
+function ListRow({ n, prompt, result, run }: RowProps<ListPrompt>) {
   return (
     <li className="rounded-xl border border-line bg-panel p-3">
-      <RowHead kicker={`${n} · ${prompt.category}`} prompt={prompt} result={result} />
+      <RowHead kicker={`${n} · ${prompt.category}`} prompt={prompt} result={result} run={run} />
       <div className="mt-1 pl-6.5 text-[15px] font-semibold">
         {result?.display ?? <span className="text-faint">No answer</span>}
       </div>
@@ -136,12 +160,12 @@ function ListRow({ n, prompt, result }: { n: number; prompt: ListPrompt; result?
   );
 }
 
-function ExtraRow({ n, prompt, result }: { n: number; prompt: ClosestPrompt; result?: PromptResult }) {
+function ExtraRow({ n, prompt, result, run }: RowProps<ClosestPrompt>) {
   const guess = result?.display != null ? Number(result.display) : null;
   const off = guess === null ? null : Math.abs(guess - prompt.answer);
   return (
     <li className="rounded-xl border border-line bg-panel p-3">
-      <RowHead kicker={`Extra ${n} · ${prompt.category}`} prompt={prompt} result={result} />
+      <RowHead kicker={`Extra ${n} · ${prompt.category}`} prompt={prompt} result={result} run={run} />
       <div className="mt-1 pl-6.5 text-[15px] font-semibold">
         Answer: {prompt.answer}
         <span className="font-normal text-muted">

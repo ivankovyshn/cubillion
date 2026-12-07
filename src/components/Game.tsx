@@ -257,7 +257,6 @@ export default function Game() {
           onHelp={help}
           solve={dive.solve}
           done={done}
-          spinMs={spin}
         />
       )}
       {phase === "results" && (

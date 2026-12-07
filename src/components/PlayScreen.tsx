@@ -3,11 +3,13 @@
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { GAME } from "@/lib/config";
 import type { DailySolve } from "@/lib/cube";
+import { cubeStatus, moveRuns, movesLabel } from "@/lib/progress";
 import { ANSWER_TIERS, TIERS } from "@/lib/tiers";
 import type { Prompt, PromptResult } from "@/lib/types";
 import { Cube3D } from "./Cube3D";
 import { Header } from "./Header";
 import { SevenSegment } from "./SevenSegment";
+import { SolveProgress } from "./SolveProgress";
 import { type Led, Stackmat } from "./Stackmat";
 import { Sticker } from "./TierBadge";
 import { useCountdown } from "./useCountdown";
@@ -36,8 +38,6 @@ interface Props {
   /** Today's cube, and how many of its solution moves the results have played so far. */
   solve: DailySolve;
   done: number;
-  /** How long the cube turns for the latest answer; its result shows after that. */
-  spinMs: number;
 }
 
 /** Timer-style clock: 0:24.37 */
@@ -70,7 +70,6 @@ export function PlayScreen(props: Props) {
     onHelp,
     solve,
     done,
-    spinMs,
   } = props;
   const inputRef = useRef<HTMLInputElement>(null);
   const displayRef = useRef<HTMLLabelElement>(null);
@@ -90,14 +89,17 @@ export function PlayScreen(props: Props) {
   const flashing = phase === "flash";
   const result = flashing ? results[index] : undefined;
 
-  // The cube turns first; the result appears once it stops.
-  const [revealed, setRevealed] = useState(-1);
-  useEffect(() => {
-    if (!flashing) return;
-    const id = setTimeout(() => setRevealed(index), spinMs);
-    return () => clearTimeout(id);
-  }, [flashing, index, spinMs]);
-  const shown = flashing && (spinMs === 0 || revealed === index);
+  // How many moves the cube has turned so far: it runs behind `done` while it turns for
+  // the latest answer, and the result appears once it stops.
+  const [applied, setApplied] = useState(done);
+  const shown = flashing && applied >= done;
+
+  // The moves every answer played. The latest answer's take its tier's colour only once
+  // the result is out, so the bar doesn't give the result away.
+  const runs = moveRuns(solve, results).map((run, i) => ({
+    ...run,
+    color: i === index && !shown ? "var(--color-fg)" : TIERS[results[i].tier].color,
+  }));
 
   const left = useCountdown(phaseStart, inspecting ? GAME.inspectionMs : GAME.answerMs, inspecting || answering, () =>
     inspecting ? onBegin(performance.now()) : onTimeout(performance.now()),
@@ -185,6 +187,7 @@ export function PlayScreen(props: Props) {
   }
 
   const attempts = GAME.attempts;
+  const feedbackHeight = compact ? "h-12" : "h-14";
   const tier = result && shown ? TIERS[result.tier] : undefined;
 
   return (
@@ -235,23 +238,30 @@ export function PlayScreen(props: Props) {
           <Cube3D
             solve={solve}
             done={done}
-            showStep={!compact}
-            className={compact ? "min-h-[136px] w-[44%] shrink-0" : "min-h-0 flex-1 py-3"}
+            onProgress={setApplied}
+            className={compact ? "min-h-[136px] w-[44%] shrink-0" : "min-h-0 flex-1 pt-3 pb-1"}
           />
         </div>
         {compact && <div className="min-h-0 flex-1" />}
 
-        {/* Feedback and the timer hug the bottom edge, where the thumbs and the keyboard are.
-            The feedback is always the same height (misses, the hint, or the result), so the
-            cube above never jumps in size while it turns. */}
-        <div className="flex shrink-0 flex-col gap-3">
+        {/* The cube's progress, feedback and the timer hug the bottom edge, where the thumbs and
+            the keyboard are. Progress and feedback are always the same height (misses, the hint,
+            or the result), so the cube above never jumps in size while it turns. With the keyboard
+            up there is room for the bar only: where the cube stands is said with the result. */}
+        <div className="flex shrink-0 flex-col">
+          <SolveProgress
+            solve={solve}
+            runs={runs}
+            applied={applied}
+            label={compact ? undefined : cubeStatus(solve, applied)}
+          />
           {flashing ? (
             <button
               type="button"
               onClick={onNext}
               disabled={!shown}
               aria-live="polite"
-              className="block h-14 w-full text-left"
+              className={"mt-1.5 block w-full text-left " + feedbackHeight}
             >
               {shown && result && tier && (
                 <span className="animate-pop flex h-full flex-col justify-center">
@@ -261,21 +271,27 @@ export function PlayScreen(props: Props) {
                     </span>
                     <span className="min-w-0 flex-1 truncate text-lg font-semibold">
                       {result.display ?? "Time's up"}
+                      {isExtra && result.display !== null && (
+                        <span className="ml-2 font-mono text-[11px] font-normal text-faint">your guess</span>
+                      )}
                     </span>
                     <span className="shrink-0 font-mono text-xs text-faint">next ↵</span>
                   </span>
-                  <span className="block h-4 truncate font-mono text-[11px] leading-4 text-faint">
-                    {result.corrected && result.input
-                      ? `you typed “${result.input}”`
-                      : isExtra && result.display !== null
-                        ? "your guess"
-                        : ""}
+                  {/* What the answer was worth on the cube. */}
+                  <span className="flex h-4 items-center justify-between gap-3 font-mono text-[11px] leading-4">
+                    <span className="shrink-0">
+                      <span style={{ color: tier.color }}>{movesLabel(runs[index])}</span>
+                      {compact && <span className="text-muted"> · {cubeStatus(solve, done)}</span>}
+                    </span>
+                    {result.corrected && result.input && (
+                      <span className="min-w-0 truncate text-faint">you typed “{result.input}”</span>
+                    )}
                   </span>
                 </span>
               )}
             </button>
           ) : (
-            <div className="flex h-14 flex-col justify-end gap-1.5">
+            <div className={"mt-1.5 flex flex-col justify-end gap-1.5 " + feedbackHeight}>
               {isExtra ? (
                 <ul className="flex h-6 items-center gap-x-3 overflow-hidden font-mono text-[11px] whitespace-nowrap">
                   {ANSWER_TIERS.map((t) => (
@@ -320,7 +336,7 @@ export function PlayScreen(props: Props) {
           )}
           <form
             onSubmit={submit}
-            className="self-center"
+            className="mt-3 self-center"
             style={{ width: `clamp(15.5rem, ${timerWidth}, calc(100% + 1rem))` }}
           >
             <Stackmat

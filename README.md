@@ -39,6 +39,8 @@ Every day has a scramble and a CFOP solution, the same for everyone (`src/lib/cu
 
 Moves carry over: after a short answer, the next one first finishes the step left open. Every step is at least 6 moves, so only a WR finishes a step on its own, and only seven WRs solve the cube. The day's solution is built backwards (real algorithms, then the scramble is the whole solution undone), so every step solves exactly its part on its last move.
 
+The player is told what each answer was worth. Under the cube a bar shows how far it is from solved: one track per step, filled move by move as the cube turns, each answer's moves in its tier's colour (`SolveProgress`). The result line says “+5 moves”, and the results screen repeats it for every answer. With the phone keyboard up there is room for the bar only, so the result line also says where the cube stands (“F2L pair 2 · 3 of 8”). The result appears when the cube stops, and the cube keeps to its schedule even when frames come late.
+
 | Result   | Meaning (attempts 1–5) | Colour |
 | -------- | ---------------------- | ------ |
 | WR       | Almost nobody says this | red    |
@@ -59,8 +61,9 @@ Score sheet fields: Event and Group are fixed (`SCORE_SHEET` in `src/lib/config.
 | `src/lib/tiers.ts` | Result names and colours |
 | `src/lib/answers.ts` | Answer matching and extra-attempt judging (moves server-side later) |
 | `src/lib/cube.ts` | Cube model, moves, algorithms and the daily scramble + solution |
-| `src/lib/progress.ts` | How many solution moves the results have played |
+| `src/lib/progress.ts` | Which solution moves each result played, and where that leaves the cube |
 | `src/components/Cube3D.tsx` | The 3D cube (CSS 3D, animated turns) |
+| `src/components/SolveProgress.tsx` | The bar under the cube: progress through the seven steps |
 | `src/app/manifest.ts`, `src/app/apple-icon.png`, `public/icons/` | Home-screen app: name, icons (drawn by `scripts/app-icons.sh`) |
 | `src/components/Game.tsx` | Game state machine |
 | `src/components/Stackmat.tsx` | The timer the answer is typed into |

@@ -1,6 +1,6 @@
 "use client";
 
-import { type CSSProperties, memo, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, memo, useEffect, useMemo, useRef } from "react";
 import {
   type Cubie,
   type DailySolve,
@@ -25,8 +25,8 @@ interface Props {
   solve: DailySolve;
   /** How many of the solution's moves have been played; when it grows, the cube turns them. */
   done: number;
-  /** Name of the step the cube is on, under it. */
-  showStep?: boolean;
+  /** Told how many moves the cube has turned so far: once at the start, then after every turn. */
+  onProgress?: (applied: number) => void;
   /** Slowly turn the whole cube around, to show every side. */
   orbit?: boolean;
   className?: string;
@@ -55,18 +55,13 @@ const UNIT = 40;
 const SLOT_YAW = [-35, -125, 145, 55];
 
 /**
- * The step to show: the one being turned, or, while the cube rests right after
+ * The step to look at: the one being turned, or, while the cube rests right after
  * finishing a step, that finished step (so the camera stays on it until the next answer).
  */
-interface Focus {
-  step: number;
-  complete: boolean;
-}
-
-function focusAt(solve: DailySolve, applied: number, resting: boolean): Focus {
+function focusStep(solve: DailySolve, applied: number, resting: boolean): number {
   const step = stepAt(solve, applied);
   const atBoundary = applied > 0 && (step === solve.steps.length || solve.starts[step] === applied);
-  return resting && atBoundary ? { step: step - 1, complete: true } : { step, complete: false };
+  return resting && atBoundary ? step - 1 : step;
 }
 
 // Turn speed profiles (t = share of the turn's time → share of its angle). A run of
@@ -95,7 +90,7 @@ class Engine {
   target: number;
   unit = UNIT;
   yaw = SLOT_YAW[0];
-  focus: Focus = { step: -1, complete: false };
+  private reported = -1;
   private raf = 0;
   private moveStart = 0;
   /** First move of the current run of turns. */
@@ -106,7 +101,7 @@ class Engine {
     private solve: DailySolve,
     private els: (HTMLDivElement | null)[],
     private scene: HTMLDivElement,
-    private onFocus: (focus: Focus) => void,
+    private onProgress: ((applied: number) => void) | undefined,
     done: number,
   ) {
     this.cube = cubeAt(solve, done);
@@ -147,23 +142,29 @@ class Engine {
 
   private tick = (now: number) => {
     this.raf = 0;
-    if (this.applied >= this.target) return;
-    const token = this.solve.moves[this.applied];
-    const move = parseMove(token);
-    const t = (now - this.moveStart) / turnMs(token);
-    if (t >= 1) {
-      turn(this.cube, move);
+    // Finish every turn whose time is up: several at once if frames came late. The next
+    // turn starts when the last one was due to end, not at this frame, so the run keeps
+    // to its schedule and stops when the result is due, however slow the frames are.
+    let finished = false;
+    while (this.applied < this.target) {
+      const token = this.solve.moves[this.applied];
+      if (now - this.moveStart < turnMs(token)) break;
+      turn(this.cube, parseMove(token));
       this.applied++;
-      this.moveStart = now;
+      this.moveStart += turnMs(token);
+      finished = true;
+    }
+    if (finished) {
       this.draw();
       this.view();
-    } else {
-      const first = this.applied === this.runStart;
-      const last = this.applied === this.target - 1;
-      const profile = first && last ? inOut : first ? easeIn : last ? easeOut : cruise;
-      this.draw(move, profile(Math.max(0, t)));
     }
-    if (this.applied < this.target) this.raf = requestAnimationFrame(this.tick);
+    if (this.applied >= this.target) return;
+    const token = this.solve.moves[this.applied];
+    const first = this.applied === this.runStart;
+    const last = this.applied === this.target - 1;
+    const profile = first && last ? inOut : first ? easeIn : last ? easeOut : cruise;
+    this.draw(parseMove(token), profile(Math.max(0, (now - this.moveStart) / turnMs(token))));
+    this.raf = requestAnimationFrame(this.tick);
   };
 
   /**
@@ -190,10 +191,9 @@ class Engine {
     });
   }
 
-  /** Points the camera at the step in focus. */
+  /** Points the camera at the step in focus, and reports the moves turned so far. */
   view() {
-    const focus = focusAt(this.solve, this.applied, this.applied >= this.target);
-    const { step } = focus;
+    const step = focusStep(this.solve, this.applied, this.applied >= this.target);
     let tilt = -30;
     let yaw = this.yaw;
     if (step === 0) {
@@ -210,24 +210,23 @@ class Engine {
       this.camera = camera;
       this.scene.style.transform = camera;
     }
-    if (step !== this.focus.step || focus.complete !== this.focus.complete) {
-      this.focus = focus;
-      this.onFocus(focus);
+    if (this.applied !== this.reported) {
+      this.reported = this.applied;
+      this.onProgress?.(this.applied);
     }
   }
 }
 
-export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbit = false, className = "" }: Props) {
+export const Cube3D = memo(function Cube3D({ solve, done, onProgress, orbit = false, className = "" }: Props) {
   const boxRef = useRef<HTMLDivElement>(null);
   const zoomRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const els = useRef<(HTMLDivElement | null)[]>([]);
   const engine = useRef<Engine | null>(null);
   const doneRef = useRef(done);
-  const [focus, setFocus] = useState(() => focusAt(solve, done, true));
 
   // The 26 cubies never change after the first render (the engine moves them), so the
-  // same elements are reused and React skips them when the caption or the parent updates.
+  // same elements are reused and React skips them when the parent updates.
   const cubies = useMemo(
     () =>
       HOMES.map((home, i) => (
@@ -265,7 +264,7 @@ export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbi
     const zoom = zoomRef.current;
     const scene = sceneRef.current;
     if (!box || !zoom || !scene) return;
-    const e = new Engine(solve, els.current, scene, setFocus, doneRef.current);
+    const e = new Engine(solve, els.current, scene, onProgress, doneRef.current);
     engine.current = e;
     e.draw();
     e.view();
@@ -293,7 +292,7 @@ export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbi
       e.stop();
       engine.current = null;
     };
-  }, [solve]);
+  }, [solve, onProgress]);
 
   return (
     <div className={`flex flex-col ${className}`}>
@@ -309,13 +308,6 @@ export const Cube3D = memo(function Cube3D({ solve, done, showStep = false, orbi
           </div>
         </div>
       </div>
-      {showStep && (
-        <p className="shrink-0 text-center font-mono text-[10px] tracking-[0.22em] text-faint uppercase">
-          {focus.step >= solve.steps.length - 1 && focus.complete
-            ? "Solved"
-            : `${solve.steps[focus.step]?.name ?? "Solved"}${focus.complete ? " ✓" : ""}`}
-        </p>
-      )}
     </div>
   );
 });
