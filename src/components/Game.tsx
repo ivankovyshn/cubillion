@@ -239,7 +239,9 @@ export default function Game() {
     <>
       {/* The play screen has a header of its own (and none while the keyboard is up). */}
       {!playing && <Header onHelp={help} />}
-      {phase === "intro" && <IntroScreen dive={dive} answered={results.length} test={test} onStart={start} />}
+      {phase === "intro" && (
+        <IntroScreen dive={dive} answered={results.length} test={test} onStart={start} onHelp={help} />
+      )}
       {playing && (
         <PlayScreen
           prompt={prompts[index]}

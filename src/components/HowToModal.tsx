@@ -52,14 +52,7 @@ const CUBE_LINE = (["cr", "nr", "beginner", "newcomer"] as const)
   .map((t, i) => `${TIERS[t].label} ${CUBE_MOVES[t]}${i === 0 ? " moves" : ""}`)
   .join(", ");
 
-export function HowToRules() {
-  const rows: [string, string][] = [
-    [`${GAME.attempts}`, "attempts a day — the same for everyone"],
-    [`${GAME.inspectionMs / 1000}s`, "inspection to read the prompt"],
-    [`${GAME.answerMs / 1000}s`, "to type any answer that fits. Wrong? Try again until time runs out"],
-    [`+${GAME.extras}`, "extra attempts: a number to guess. One try each — the closer, the better"],
-    ["3x3", `every answer turns today's cube, step by step through CFOP. WR plays a whole step, ${CUBE_LINE}`],
-  ];
+function Rules({ rows }: { rows: [string, string][] }) {
   return (
     <ul className="space-y-2.5">
       {rows.map(([k, v]) => (
@@ -69,5 +62,37 @@ export function HowToRules() {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** Every rule, for the How to play dialog. */
+export function HowToRules() {
+  return (
+    <Rules
+      rows={[
+        [`${GAME.attempts}`, "attempts a day — the same for everyone"],
+        [`${GAME.inspectionMs / 1000}s`, "inspection to read the prompt"],
+        [`${GAME.answerMs / 1000}s`, "to type any answer that fits. Wrong? Try again until time runs out"],
+        [`+${GAME.extras}`, "extra attempts: a number to guess. One try each — the closer, the better"],
+        ["3x3", `every answer turns today's cube, step by step through CFOP. WR plays a whole step, ${CUBE_LINE}`],
+      ]}
+    />
+  );
+}
+
+/**
+ * The start screen's three lines: how long there is, that many answers are right, and
+ * that rarer ones move the cube further. Everything else waits in How to play. Each
+ * is short enough for one line on a phone, so the screen fits without scrolling.
+ */
+export function QuickRules() {
+  return (
+    <Rules
+      rows={[
+        [`${GAME.answerMs / 1000}s`, "for each prompt. Wrong? Try again"],
+        ["Any", "right answer counts — there are many"],
+        ["3x3", "rarer answers turn today's cube further"],
+      ]}
+    />
   );
 }
